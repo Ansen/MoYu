@@ -9,8 +9,31 @@ const TxtEngine = forwardRef(({ bookData, fontSize = 20, fontFamily = 'Cascadia 
   const { t } = useI18n();
   const viewerRef = useRef(null);
   const scrollTimeoutRef = useRef(null);
+  const hasLoadedProgressRef = useRef(false);
+  const isRestoringScrollRef = useRef(false);
+  const restoreFrameRef = useRef(null);
+  const pendingScrollRef = useRef(null);
   const cachedDataRef = useRef({ text: '', nodes: [] });
   const currentFontFamily = useMemo(() => getFontFamilyCss(fontFamily), [fontFamily]);
+
+  const getProgressKey = useCallback(() => {
+    return bookData?.type === 'epub' 
+      ? `${bookData.name}_ch_${bookData.currentChapterIndex || 0}` 
+      : bookData?.name || 'untitled';
+  }, [bookData?.name, bookData?.type, bookData?.currentChapterIndex]);
+
+  const flushPendingScroll = useCallback((expectedKey = null) => {
+    if (scrollTimeoutRef.current) {
+      clearTimeout(scrollTimeoutRef.current);
+      scrollTimeoutRef.current = null;
+    }
+    const pending = pendingScrollRef.current;
+    if (!pending) return false;
+    if (expectedKey !== null && pending.key !== expectedKey) return false;
+    pendingScrollRef.current = null;
+    saveReadingProgress(pending.key, pending.scrollTop);
+    return true;
+  }, []);
 
   // 解析电报内容：自动剥离报头报尾起止符，获取纯净 10 列表格数据与纯净正文
   const { rows, cleanText, rawTokens, isGridEligible } = useMemo(() => {
@@ -135,15 +158,34 @@ const TxtEngine = forwardRef(({ bookData, fontSize = 20, fontFamily = 'Cascadia 
       if (onChapterChange) onChapterChange('');
     }
 
-    const progressKey = bookData?.type === 'epub' 
-      ? `${bookData.name}_ch_${bookData.currentChapterIndex || 0}` 
-      : bookData?.name || 'untitled';
+    let cancelled = false;
+    hasLoadedProgressRef.current = false;
+    isRestoringScrollRef.current = false;
+    if (restoreFrameRef.current !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(restoreFrameRef.current);
+      restoreFrameRef.current = null;
+    }
+
+    const progressKey = getProgressKey();
 
     loadReadingProgress(progressKey).then(scrollPos => {
-      if (scrollPos && typeof scrollPos === 'number' && viewerRef.current) {
+      if (cancelled || !viewerRef.current) return;
+      isRestoringScrollRef.current = true;
+      if (typeof scrollPos === 'number' && Number.isFinite(scrollPos) && scrollPos > 0) {
         viewerRef.current.scrollTop = scrollPos;
-      } else if (viewerRef.current) {
+      } else {
         viewerRef.current.scrollTop = 0;
+      }
+      if (typeof requestAnimationFrame === 'function') {
+        restoreFrameRef.current = requestAnimationFrame(() => {
+          restoreFrameRef.current = null;
+          if (cancelled) return;
+          isRestoringScrollRef.current = false;
+          hasLoadedProgressRef.current = true;
+        });
+      } else {
+        isRestoringScrollRef.current = false;
+        hasLoadedProgressRef.current = true;
       }
     });
 
@@ -152,8 +194,15 @@ const TxtEngine = forwardRef(({ bookData, fontSize = 20, fontFamily = 'Cascadia 
       extractNodes();
     }, 50);
 
-    return () => clearTimeout(timer);
-  }, [bookData, onTocLoaded, onChapterChange, clearHighlight, resetHighlightState, extractNodes]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      if (restoreFrameRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(restoreFrameRef.current);
+        restoreFrameRef.current = null;
+      }
+    };
+  }, [bookData, getProgressKey, onTocLoaded, onChapterChange, clearHighlight, resetHighlightState, extractNodes]);
 
   // 当排版模式发生切换时（如 10列网格 <-> 纯文本视图）：
   // 1. 立即清空旧 DOM 节点引用，防止向卸载的旧 DOM 派发 Range；
@@ -174,37 +223,49 @@ const TxtEngine = forwardRef(({ bookData, fontSize = 20, fontFamily = 'Cascadia 
     return () => cancelAnimationFrame(frameId);
   }, [viewMode, extractNodes, restoreHighlight, textNodesRef]);
 
-  const getProgressKey = useCallback(() => {
-    return bookData?.type === 'epub' 
-      ? `${bookData.name}_ch_${bookData.currentChapterIndex || 0}` 
-      : bookData?.name || 'untitled';
-  }, [bookData?.name, bookData?.type, bookData?.currentChapterIndex]);
-
   // Debounced scroll handler (300ms)
   const handleTxtScroll = useCallback((e) => {
+    if (isRestoringScrollRef.current || !hasLoadedProgressRef.current) {
+      return;
+    }
+    const key = getProgressKey();
     const scrollTop = e.target.scrollTop;
+    pendingScrollRef.current = { key, scrollTop };
     if (scrollTimeoutRef.current) {
       clearTimeout(scrollTimeoutRef.current);
     }
     scrollTimeoutRef.current = setTimeout(() => {
-      saveReadingProgress(getProgressKey(), scrollTop);
+      scrollTimeoutRef.current = null;
+      if (pendingScrollRef.current?.key === key) {
+        pendingScrollRef.current = null;
+      }
+      saveReadingProgress(key, scrollTop);
     }, 300);
   }, [getProgressKey]);
 
-  // Flush scroll position on unmount
+  // Flush only pending debounced scroll on chapter switch/unmount (never read clamped new-chapter DOM scrollTop)
   useEffect(() => {
-    const viewer = viewerRef.current;
     const key = getProgressKey();
     return () => {
-      if (scrollTimeoutRef.current) {
-        clearTimeout(scrollTimeoutRef.current);
-      }
-      if (viewer) {
-        saveReadingProgress(key, viewer.scrollTop);
-      }
+      flushPendingScroll(key);
       clearHighlight();
     };
-  }, [getProgressKey, clearHighlight]);
+  }, [getProgressKey, flushPendingScroll, clearHighlight]);
+
+  // 窗口关闭/页面离开时立即同步冲刷 300ms 防抖内的最新滚动位置
+  useEffect(() => {
+    const handleBeforeClose = () => {
+      flushPendingScroll();
+    };
+    window.addEventListener('moyu:before-close', handleBeforeClose);
+    window.addEventListener('pagehide', handleBeforeClose);
+    window.addEventListener('beforeunload', handleBeforeClose);
+    return () => {
+      window.removeEventListener('moyu:before-close', handleBeforeClose);
+      window.removeEventListener('pagehide', handleBeforeClose);
+      window.removeEventListener('beforeunload', handleBeforeClose);
+    };
+  }, [flushPendingScroll]);
 
   useImperativeHandle(ref, () => ({
     getCurrentText: () => {
@@ -249,10 +310,8 @@ const TxtEngine = forwardRef(({ bookData, fontSize = 20, fontFamily = 'Cascadia 
     highlightToken,
     clearHighlight,
     saveProgress: () => {
-      if (scrollTimeoutRef.current) {
-        clearTimeout(scrollTimeoutRef.current);
-      }
-      if (viewerRef.current) {
+      const flushed = flushPendingScroll();
+      if (!flushed && hasLoadedProgressRef.current && viewerRef.current) {
         try { saveReadingProgress(getProgressKey(), viewerRef.current.scrollTop); } catch {}
       }
     },

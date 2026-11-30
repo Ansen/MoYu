@@ -1,21 +1,59 @@
 import React, { useEffect, useRef } from 'react';
 import { useResizable } from '../../hooks/useResizable';
 import { useI18n } from '../../i18n';
+import { computeTocScrollTop } from '../../utils/tocScroll';
 
 export default function TocSidebar({ isOpen, toc, bookType, onTocClick, onItemClick }) {
   const { width, startResizing } = useResizable(160, 120, 400);
   const { t } = useI18n();
+  const listRef = useRef(null);
   const activeItemRef = useRef(null);
+  const wasOpenRef = useRef(false);
+  const lastScrolledKeyRef = useRef(null);
 
-  // 自动将当前激活的章节/目录文件项滚动至可视区域
+  const activeIdx = Array.isArray(toc) ? toc.findIndex(item => Boolean(item?.isActive)) : -1;
+  const activeItem = activeIdx >= 0 ? toc[activeIdx] : null;
+  const activeKey = activeItem
+    ? `${activeIdx}:${activeItem.id ?? ''}:${activeItem.label ?? ''}`
+    : null;
+
+  // 自动将当前激活的章节/目录文件项定位至可视区偏上 35% 处，首尾自然贴顶/贴底
   useEffect(() => {
-    if (isOpen && activeItemRef.current) {
-      activeItemRef.current.scrollIntoView({
-        block: 'nearest',
-        behavior: 'smooth'
-      });
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
     }
-  }, [isOpen, toc]);
+    if (!activeKey) return;
+
+    const justOpened = !wasOpenRef.current;
+    wasOpenRef.current = true;
+
+    // 目录保持打开且激活项未变化时，不打断用户手动浏览目录
+    if (!justOpened && lastScrolledKeyRef.current === activeKey) {
+      return;
+    }
+
+    const container = listRef.current;
+    const activeEl = activeItemRef.current;
+    if (!container || !activeEl) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const itemRect = activeEl.getBoundingClientRect();
+    const itemOffsetTop = container.scrollTop + (itemRect.top - containerRect.top);
+    const top = computeTocScrollTop({
+      itemOffsetTop,
+      itemHeight: itemRect.height,
+      containerHeight: container.clientHeight,
+      scrollHeight: container.scrollHeight,
+      anchorRatio: 0.35,
+    });
+
+    container.scrollTo({
+      top,
+      behavior: justOpened ? 'auto' : 'smooth',
+    });
+    lastScrolledKeyRef.current = activeKey;
+  }, [isOpen, activeKey]);
 
   if (!isOpen || !toc || toc.length === 0) return null;
 
@@ -28,7 +66,7 @@ export default function TocSidebar({ isOpen, toc, bookType, onTocClick, onItemCl
           <span>{bookType === 'epub' ? t('reader.toc') : t('reader.filelist')}</span>
           <span className="text-[10px] font-mono opacity-60">({toc.length})</span>
         </div>
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-1.5 space-y-0.5">
+        <div ref={listRef} className="flex-1 overflow-y-auto custom-scrollbar p-1.5 space-y-0.5">
           {toc.map((item, idx) => {
             const isActive = Boolean(item.isActive);
             return (

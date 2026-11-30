@@ -4,11 +4,15 @@ use epub_builder::{EpubBuilder, EpubContent, ReferenceType, ZipLibrary};
 use tauri::Manager;
 
 #[cfg_attr(test, allow(dead_code))]
+mod atomic_store;
+#[cfg_attr(test, allow(dead_code))]
 mod audio_export;
 #[cfg(not(test))]
 mod serial;
 #[cfg_attr(test, allow(dead_code))]
 mod window_state;
+#[cfg(not(test))]
+use atomic_store::{load_reading_progress, save_reading_progress, ReadingProgressStore};
 #[cfg(not(test))]
 use audio_export::{write_morse_wav_file, MorsePulse};
 #[cfg(not(test))]
@@ -18,9 +22,9 @@ use serial::{
 };
 #[cfg(not(test))]
 use window_state::{
-    get_remember_window_state, is_main_window_maximized, set_remember_window_state,
-    setup_main_window, show_main_window, toggle_main_window_maximize, uncloak_main_window,
-    WindowStateManager,
+    get_remember_window_state, handle_app_exit, is_main_window_maximized,
+    set_remember_window_state, setup_main_window, show_main_window, toggle_main_window_maximize,
+    uncloak_main_window, WindowStateManager,
 };
 
 #[cfg(not(test))]
@@ -127,10 +131,12 @@ fn toggle_devtools(window: tauri::WebviewWindow) {
 pub fn run() {
     let serial_state = SerialManagerState::default();
     let window_state = WindowStateManager::default();
+    let reading_progress_store = ReadingProgressStore::default();
 
     let builder = tauri::Builder::default()
         .manage(serial_state)
         .manage(window_state)
+        .manage(reading_progress_store)
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
@@ -150,10 +156,12 @@ pub fn run() {
             is_main_window_maximized,
             toggle_main_window_maximize,
             show_main_window,
-            uncloak_main_window
+            uncloak_main_window,
+            load_reading_progress,
+            save_reading_progress
         ]);
 
-    builder
+    let app = builder
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -171,6 +179,12 @@ pub fn run() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+
+    app.run(|app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            handle_app_exit(app_handle);
+        }
+    });
 }

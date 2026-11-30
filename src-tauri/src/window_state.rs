@@ -1,24 +1,38 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+#[cfg(not(test))]
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 #[cfg(not(test))]
 use std::time::Duration;
-use std::time::{SystemTime, UNIX_EPOCH};
 #[cfg(not(test))]
 use tauri::{
     window::Color, AppHandle, Manager, Monitor, PhysicalPosition, PhysicalSize, Position, Size,
     State, Theme, WebviewWindow, WindowEvent,
 };
-#[cfg(not(test))]
-use tauri_plugin_store::StoreExt;
 
-/// 持久化配置文件名（与前端 store.js 共用同一 Store 文件）
-pub const SETTINGS_STORE_FILE: &str = "moyu-reader-settings.json";
+/// 独立窗口状态配置文件名（全量原子写盘，与阅读进度隔离）
+pub const WINDOW_STATE_FILE: &str = "window-state.json";
+/// 旧版共享配置文件名（仅用于首次启动一次性向后兼容迁移）
+pub const SETTINGS_STORE_FILE: &str = crate::atomic_store::READING_SETTINGS_FILE;
 /// 设置开关键名：是否记住窗口大小、位置与最大化状态
 pub const KEY_REMEMBER_WINDOW_STATE: &str = "pref_remember_window_state";
 /// 窗口状态快照键名
 pub const KEY_WINDOW_STATE: &str = "window_state";
+
+fn default_remember_enabled() -> bool {
+    true
+}
+
+/// 独立存储于 window-state.json 的窗口配置与状态
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WindowStateFile {
+    #[serde(default = "default_remember_enabled")]
+    pub remember_window_state: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_state: Option<PersistedWindowState>,
+}
 
 /// 默认逻辑窗口宽高（与 tauri.conf.json 保持一致）
 const DEFAULT_LOGICAL_WIDTH: f64 = 1010.0;
@@ -153,8 +167,12 @@ pub struct WindowStateManager {
     uncloaked: Arc<AtomicBool>,
     /// 正在主动执行几何自愈/还原时的防重入守卫
     restoring_geometry: Arc<AtomicBool>,
-    /// 关闭流程是否已完成同步落盘（防止 CloseRequested 与 Destroyed 重复写入）
+    /// 应用是否正在关机/退出拆解（冻结晚到的异常窗口事件与后台防抖线程）
+    shutting_down: Arc<AtomicBool>,
+    /// 关闭流程是否已完成同步落盘（防止 CloseRequested / Destroyed / RunEvent::Exit 重复写入）
     closed_flushed: Arc<AtomicBool>,
+    /// 当启动期读取 window-state.json 遭遇非 NotFound I/O 失败或备份失败时阻止自动覆盖原文件
+    persist_blocked: Arc<AtomicBool>,
     /// 内存中保存的最近一次有效窗口快照（最大化和还原时保护普通尺寸不被覆盖）
     snapshot: Arc<Mutex<Option<PersistedWindowState>>>,
     /// 串行化磁盘写入锁，避免后台防抖线程与同步关闭/开关变更产生写入竞态
@@ -171,7 +189,9 @@ impl Default for WindowStateManager {
             events_ready: Arc::new(AtomicBool::new(false)),
             uncloaked: Arc::new(AtomicBool::new(false)),
             restoring_geometry: Arc::new(AtomicBool::new(false)),
+            shutting_down: Arc::new(AtomicBool::new(false)),
             closed_flushed: Arc::new(AtomicBool::new(false)),
+            persist_blocked: Arc::new(AtomicBool::new(false)),
             snapshot: Arc::new(Mutex::new(None)),
             persist_lock: Arc::new(Mutex::new(())),
             save_tx: Mutex::new(None),
@@ -250,6 +270,16 @@ impl WindowStateManager {
         self.closed_flushed.store(true, Ordering::Release);
     }
 
+    /// 判断是否处于关机/应用退出拆解阶段
+    pub fn is_shutting_down(&self) -> bool {
+        self.shutting_down.load(Ordering::Acquire)
+    }
+
+    /// 标记进入关机/应用退出拆解阶段，冻结后续窗口事件采集
+    pub fn mark_shutting_down(&self) {
+        self.shutting_down.store(true, Ordering::Release);
+    }
+
     /// 原子标记窗口已完成解封，仅首次返回 true
     fn mark_uncloaked_once(&self) -> bool {
         self.uncloaked
@@ -260,6 +290,16 @@ impl WindowStateManager {
     /// 设置内存中的启用状态
     fn set_enabled_flag(&self, enabled: bool) {
         self.enabled.store(enabled, Ordering::Release);
+    }
+
+    /// 读取是否禁止自动覆写磁盘状态（用于读取失败或备份失败时保护原文件）
+    pub fn is_persist_blocked(&self) -> bool {
+        self.persist_blocked.load(Ordering::Acquire)
+    }
+
+    /// 设置是否禁止自动覆写磁盘状态
+    fn set_persist_blocked(&self, blocked: bool) {
+        self.persist_blocked.store(blocked, Ordering::Release);
     }
 
     /// 获取快照副本
@@ -291,6 +331,9 @@ impl WindowStateManager {
         let enabled = Arc::clone(&self.enabled);
         let snapshot = Arc::clone(&self.snapshot);
         let persist_lock = Arc::clone(&self.persist_lock);
+        let shutting_down = Arc::clone(&self.shutting_down);
+        let closed_flushed = Arc::clone(&self.closed_flushed);
+        let persist_blocked = Arc::clone(&self.persist_blocked);
 
         std::thread::spawn(move || {
             while rx.recv().is_ok() {
@@ -303,14 +346,25 @@ impl WindowStateManager {
                     }
                 }
 
-                flush_snapshot_internal(&app_handle, &enabled, &snapshot, &persist_lock);
+                if shutting_down.load(Ordering::Acquire) || closed_flushed.load(Ordering::Acquire)
+                {
+                    return;
+                }
+
+                flush_snapshot_internal(
+                    &app_handle,
+                    &enabled,
+                    &snapshot,
+                    &persist_lock,
+                    &persist_blocked,
+                );
             }
         });
     }
 
     /// 触发防抖写盘信号（非阻塞）
     fn schedule_debounced_save(&self) {
-        if !self.is_enabled() {
+        if !self.is_enabled() || self.is_shutting_down() || self.is_persist_blocked() {
             return;
         }
         if let Ok(guard) = self.save_tx.lock() {
@@ -536,90 +590,198 @@ pub fn resolve_restored_geometry(
     })
 }
 
-/// 检查并在设置文件损坏（非合法 JSON Object）时先备份原文件，防止空 Store 静默覆盖历史进度
+/// 检查并在设置文件损坏（非合法 JSON Object）时先备份原文件，防止历史数据被覆盖
+#[cfg(test)]
 pub fn backup_corrupt_settings_file(path: &Path) -> bool {
-    if !path.exists() {
-        return false;
-    }
+    crate::atomic_store::backup_corrupt_json_file(path)
+}
 
-    let Ok(bytes) = std::fs::read(path) else {
-        return false;
+/// 将窗口状态配置原子写入指定路径（先写临时文件并 sync_all，再原子替换）
+pub fn save_window_state_file(
+    path: &Path,
+    enabled: bool,
+    window_state: Option<&PersistedWindowState>,
+) -> Result<(), String> {
+    let payload = WindowStateFile {
+        remember_window_state: enabled,
+        window_state: window_state
+            .filter(|s| s.is_valid_dimensions())
+            .cloned(),
     };
+    let bytes =
+        serde_json::to_vec_pretty(&payload).map_err(|e| format!("序列化窗口状态失败: {}", e))?;
+    crate::atomic_store::atomic_write_bytes(path, &bytes)
+        .map_err(|e| format!("原子保存窗口状态失败: {}", e))
+}
 
-    if let Ok(serde_json::Value::Object(_)) = serde_json::from_slice::<serde_json::Value>(&bytes) {
-        return false;
-    }
+/// 启动期窗口配置加载结果
+#[derive(Clone, Debug, PartialEq)]
+pub struct WindowStateLoadResult {
+    pub enabled: bool,
+    pub snapshot: Option<PersistedWindowState>,
+    pub persist_blocked: bool,
+}
 
-    let ts = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or(SETTINGS_STORE_FILE);
+/// 纯只读解析 window-state.json 中的记忆开关，绝不备份、重命名或写入磁盘
+pub fn read_remember_window_state_readonly(state_path: &Path) -> Option<bool> {
+    let bytes = std::fs::read(state_path).ok()?;
+    let parsed = serde_json::from_slice::<WindowStateFile>(&bytes).ok()?;
+    Some(parsed.remember_window_state)
+}
 
-    let mut backup_path = path.with_file_name(format!("{}.corrupt.{}.bak", file_name, ts));
-    if backup_path.exists() {
-        for idx in 1..=100 {
-            let candidate =
-                path.with_file_name(format!("{}.corrupt.{}.{}.bak", file_name, ts, idx));
-            if !candidate.exists() {
-                backup_path = candidate;
-                break;
+/// 从独立 window-state.json 加载窗口配置；若不存在则从旧版 moyu-reader-settings.json 严格只读迁移
+pub fn load_or_migrate_window_state_detailed(
+    state_path: &Path,
+    legacy_settings_path: &Path,
+) -> WindowStateLoadResult {
+    match std::fs::read(state_path) {
+        Ok(bytes) => {
+            if let Ok(parsed) = serde_json::from_slice::<WindowStateFile>(&bytes) {
+                let valid_state = parsed.window_state.filter(|s| s.is_valid_dimensions());
+                return WindowStateLoadResult {
+                    enabled: parsed.remember_window_state,
+                    snapshot: valid_state,
+                    persist_blocked: false,
+                };
+            }
+            // 语法损坏或 JSON Object 字段 Schema 错配，使用已读字节直接备份并移除原文件
+            match crate::atomic_store::backup_corrupt_bytes_and_remove(state_path, &bytes) {
+                Ok(()) => WindowStateLoadResult {
+                    enabled: true,
+                    snapshot: None,
+                    persist_blocked: false,
+                },
+                Err(err) => {
+                    log::warn!("备份损坏的窗口状态文件失败，已保护原文件 ({:?}): {}", state_path, err);
+                    WindowStateLoadResult {
+                        enabled: true,
+                        snapshot: None,
+                        persist_blocked: true,
+                    }
+                }
+            }
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            let bytes = match std::fs::read(legacy_settings_path) {
+                Ok(bytes) => bytes,
+                Err(legacy_err) => {
+                    if legacy_err.kind() != std::io::ErrorKind::NotFound {
+                        log::warn!(
+                            "只读迁移读取旧版配置文件失败，已忽略 ({:?}): {}",
+                            legacy_settings_path,
+                            legacy_err
+                        );
+                    }
+                    return WindowStateLoadResult {
+                        enabled: true,
+                        snapshot: None,
+                        persist_blocked: false,
+                    };
+                }
+            };
+
+            // 旧版共享文件保持严格只读：即使损坏也绝不移走或修改，交由阅读进度模块自行处置
+            let Ok(serde_json::Value::Object(map)) =
+                serde_json::from_slice::<serde_json::Value>(&bytes)
+            else {
+                log::warn!(
+                    "旧版共享配置文件格式无效，只读迁移已跳过并保留原文件 ({:?})",
+                    legacy_settings_path
+                );
+                return WindowStateLoadResult {
+                    enabled: true,
+                    snapshot: None,
+                    persist_blocked: false,
+                };
+            };
+
+            let has_remember = map.contains_key(KEY_REMEMBER_WINDOW_STATE);
+            let has_window = map.contains_key(KEY_WINDOW_STATE);
+
+            let enabled = map
+                .get(KEY_REMEMBER_WINDOW_STATE)
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            let window_state = map
+                .get(KEY_WINDOW_STATE)
+                .and_then(|v| serde_json::from_value::<PersistedWindowState>(v.clone()).ok())
+                .filter(|s| s.is_valid_dimensions());
+
+            if has_remember || has_window {
+                if let Err(err) = save_window_state_file(state_path, enabled, window_state.as_ref())
+                {
+                    log::warn!("迁移窗口状态至独立文件失败: {}", err);
+                }
+            }
+
+            WindowStateLoadResult {
+                enabled,
+                snapshot: window_state,
+                persist_blocked: false,
+            }
+        }
+        Err(err) => {
+            // 非 NotFound 读取错误：绝不备份/删除，并锁定自动落盘以防默认窗口覆写原配置
+            log::warn!("读取窗口状态文件失败，已禁止自动覆写 ({:?}): {}", state_path, err);
+            WindowStateLoadResult {
+                enabled: true,
+                snapshot: None,
+                persist_blocked: true,
             }
         }
     }
-
-    match std::fs::rename(path, &backup_path) {
-        Ok(()) => {
-            log::warn!("检测到损坏的设置文件，已备份至 {:?}", backup_path);
-            true
-        }
-        Err(err) => {
-            log::warn!("备份损坏的设置文件失败 ({:?}): {}", path, err);
-            false
-        }
-    }
 }
 
-/// 从 Store 读取设置开关与历史窗口状态（读取失败时返回安全默认值）
-#[cfg(not(test))]
-fn load_persisted_config(app: &AppHandle) -> (bool, Option<PersistedWindowState>) {
-    if let Ok(app_data_dir) = app.path().app_data_dir() {
-        let settings_path = app_data_dir.join(SETTINGS_STORE_FILE);
-        backup_corrupt_settings_file(&settings_path);
-    }
+/// 从独立 window-state.json 加载窗口配置；若不存在则从旧版 moyu-reader-settings.json 只读迁移
+#[cfg(test)]
+pub fn load_or_migrate_window_state_file(
+    state_path: &Path,
+    legacy_settings_path: &Path,
+) -> (bool, Option<PersistedWindowState>) {
+    let result = load_or_migrate_window_state_detailed(state_path, legacy_settings_path);
+    (result.enabled, result.snapshot)
+}
 
-    let Ok(store) = app.store(SETTINGS_STORE_FILE) else {
-        return (true, None);
+#[cfg(not(test))]
+fn window_state_file_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| dir.join(WINDOW_STATE_FILE))
+}
+
+/// 从独立窗口状态文件读取开关与历史窗口状态（清理残留临时文件并兼容旧配置迁移）
+#[cfg(not(test))]
+fn load_persisted_config(app: &AppHandle) -> WindowStateLoadResult {
+    let Ok(app_data_dir) = app.path().app_data_dir() else {
+        return WindowStateLoadResult {
+            enabled: true,
+            snapshot: None,
+            persist_blocked: false,
+        };
     };
 
-    let enabled = store
-        .get(KEY_REMEMBER_WINDOW_STATE)
-        .and_then(|v| v.as_bool())
-        .unwrap_or(true);
+    crate::atomic_store::cleanup_stale_temp_files(&app_data_dir, WINDOW_STATE_FILE);
+    crate::atomic_store::cleanup_stale_temp_files(&app_data_dir, SETTINGS_STORE_FILE);
 
-    let window_state = store
-        .get(KEY_WINDOW_STATE)
-        .and_then(|v| serde_json::from_value::<PersistedWindowState>(v).ok())
-        .filter(|s| s.is_valid_dimensions());
-
-    (enabled, window_state)
+    let state_path = app_data_dir.join(WINDOW_STATE_FILE);
+    let legacy_path = app_data_dir.join(SETTINGS_STORE_FILE);
+    load_or_migrate_window_state_detailed(&state_path, &legacy_path)
 }
 
-/// 将内存快照持久化至磁盘 Store（需受 persist_lock 保护）
+/// 将内存快照原子持久化至 window-state.json（需受 persist_lock 保护）
 #[cfg(not(test))]
 fn flush_snapshot_internal(
     app: &AppHandle,
     enabled: &AtomicBool,
     snapshot: &Mutex<Option<PersistedWindowState>>,
     persist_lock: &Mutex<()>,
+    persist_blocked: &AtomicBool,
 ) {
     let Ok(_persist_guard) = persist_lock.lock() else {
         return;
     };
-    if !enabled.load(Ordering::Acquire) {
+    if persist_blocked.load(Ordering::Acquire) || !enabled.load(Ordering::Acquire) {
         return;
     }
 
@@ -631,15 +793,11 @@ fn flush_snapshot_internal(
         return;
     }
 
-    let Ok(store) = app.store(SETTINGS_STORE_FILE) else {
-        return;
-    };
-    let Ok(json_value) = serde_json::to_value(&state_to_save) else {
+    let Some(state_path) = window_state_file_path(app) else {
         return;
     };
 
-    store.set(KEY_WINDOW_STATE, json_value);
-    if let Err(err) = store.save() {
+    if let Err(err) = save_window_state_file(&state_path, true, Some(&state_to_save)) {
         log::warn!("保存窗口状态失败: {}", err);
     }
 }
@@ -1004,11 +1162,13 @@ fn reveal_main_window(
         }
     }
 
-    // 若开启记忆且尚未有基线快照（例如首次启动），采样当前默认窗口作为后续还原基线
-    if state.is_enabled() && state.get_snapshot().is_none() {
+    // 若开启记忆且尚未有基线快照（例如首次启动），采样当前默认窗口作为后续还原基线并调度落盘
+    if !state.is_persist_blocked() && state.is_enabled() && state.get_snapshot().is_none() {
         if let Some(sample) = sample_live_window(window) {
-            let initial = merge_window_snapshot(None, &sample);
-            state.set_snapshot(initial);
+            if let Some(initial) = merge_window_snapshot(None, &sample) {
+                state.set_snapshot(Some(initial));
+                state.schedule_debounced_save();
+            }
         }
     }
 
@@ -1029,8 +1189,11 @@ pub fn setup_main_window(app: &tauri::App) {
 
     let app_handle = app.handle().clone();
     let manager = app.state::<WindowStateManager>();
-    let (enabled, saved_opt) = load_persisted_config(&app_handle);
+    let load_res = load_persisted_config(&app_handle);
+    let enabled = load_res.enabled;
+    let saved_opt = load_res.snapshot;
     manager.set_enabled_flag(enabled);
+    manager.set_persist_blocked(load_res.persist_blocked);
 
     if enabled {
         if let Some(saved) = saved_opt {
@@ -1140,10 +1303,11 @@ pub fn setup_main_window(app: &tauri::App) {
         let state = app_handle.state::<WindowStateManager>();
         match event {
             WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
-                // 显窗及基线就绪前或正在主动几何自愈时忽略瞬态事件，防止覆盖已恢复快照
+                // 显窗及基线就绪前、正在主动几何自愈或进入关机拆解阶段时忽略瞬态事件，防止覆盖已恢复快照
                 if !state.is_events_ready()
                     || !state.is_enabled()
                     || state.is_restoring_geometry()
+                    || state.is_shutting_down()
                 {
                     return;
                 }
@@ -1181,6 +1345,7 @@ pub fn setup_main_window(app: &tauri::App) {
                 if !state.is_events_ready()
                     || !state.is_enabled()
                     || state.is_restoring_geometry()
+                    || state.is_shutting_down()
                 {
                     return;
                 }
@@ -1282,7 +1447,8 @@ pub fn setup_main_window(app: &tauri::App) {
                 }
             }
             WindowEvent::CloseRequested { .. } => {
-                if !state.is_enabled() {
+                state.mark_shutting_down();
+                if !state.is_enabled() || state.is_closed_flushed() || state.is_persist_blocked() {
                     return;
                 }
                 if state.is_events_ready() {
@@ -1298,21 +1464,45 @@ pub fn setup_main_window(app: &tauri::App) {
                     &state.enabled,
                     &state.snapshot,
                     &state.persist_lock,
+                    &state.persist_blocked,
                 );
                 state.mark_closed_flushed();
             }
-            WindowEvent::Destroyed if state.is_enabled() && !state.is_closed_flushed() => {
-                flush_snapshot_internal(
-                    &app_handle,
-                    &state.enabled,
-                    &state.snapshot,
-                    &state.persist_lock,
-                );
-                state.mark_closed_flushed();
+            WindowEvent::Destroyed => {
+                state.mark_shutting_down();
+                if state.is_enabled() && !state.is_closed_flushed() && !state.is_persist_blocked() {
+                    flush_snapshot_internal(
+                        &app_handle,
+                        &state.enabled,
+                        &state.snapshot,
+                        &state.persist_lock,
+                        &state.persist_blocked,
+                    );
+                    state.mark_closed_flushed();
+                }
             }
             _ => {}
         }
     });
+}
+
+/// 应用退出/Windows 直接关机（WM_ENDSESSION -> RunEvent::Exit）兜底：
+/// 立即冻结后续事件并直接将内存中已校验的稳定快照原子落盘，不重新采样垂死窗口
+#[cfg(not(test))]
+pub fn handle_app_exit(app: &AppHandle) {
+    let state = app.state::<WindowStateManager>();
+    state.mark_shutting_down();
+    if !state.is_enabled() || state.is_closed_flushed() || state.is_persist_blocked() {
+        return;
+    }
+    flush_snapshot_internal(
+        app,
+        &state.enabled,
+        &state.snapshot,
+        &state.persist_lock,
+        &state.persist_blocked,
+    );
+    state.mark_closed_flushed();
 }
 
 /// 前端首帧渲染就绪后调用：同步主题底色并显示主窗口（幂等，仅首次生效）
@@ -1420,13 +1610,14 @@ pub fn get_remember_window_state(
     app: AppHandle,
     state: State<'_, WindowStateManager>,
 ) -> Result<bool, String> {
-    if let Ok(store) = app.store(SETTINGS_STORE_FILE) {
-        if let Some(val) = store
-            .get(KEY_REMEMBER_WINDOW_STATE)
-            .and_then(|v| v.as_bool())
-        {
-            state.set_enabled_flag(val);
-            return Ok(val);
+    let _persist_guard = state
+        .persist_lock
+        .lock()
+        .map_err(|_| "获取窗口状态读取锁失败".to_string())?;
+    if let Some(state_path) = window_state_file_path(&app) {
+        if let Some(enabled) = read_remember_window_state_readonly(&state_path) {
+            state.set_enabled_flag(enabled);
+            return Ok(enabled);
         }
     }
     Ok(state.is_enabled())
@@ -1515,7 +1706,7 @@ fn compute_next_snapshot(
     None
 }
 
-/// 更新“记住窗口大小与位置”开关状态并立即同步持久化存储
+/// 更新“记住窗口大小与位置”开关状态并立即同步原子持久化存储
 #[cfg(not(test))]
 #[tauri::command]
 pub fn set_remember_window_state(
@@ -1529,41 +1720,33 @@ pub fn set_remember_window_state(
         .lock()
         .map_err(|_| "获取窗口状态写入锁失败".to_string())?;
 
-    state.set_enabled_flag(enabled);
+    let state_path = window_state_file_path(&app)
+        .ok_or_else(|| "获取应用数据目录失败".to_string())?;
 
-    let store = app
-        .store(SETTINGS_STORE_FILE)
-        .map_err(|e| format!("打开设置存储失败: {}", e))?;
-
-    store.set(KEY_REMEMBER_WINDOW_STATE, serde_json::json!(enabled));
-
-    if enabled {
+    let snap_to_save = if enabled {
         if let Some(sample) = sample_live_window(&window) {
             let prev = state.get_snapshot();
-            let merged = compute_next_snapshot(&window, prev.as_ref(), &sample, true);
-            state.set_snapshot(merged.clone());
-            if let Some(snap) = merged {
-                let json_val = serde_json::to_value(&snap)
-                    .map_err(|e| format!("序列化窗口状态失败: {}", e))?;
-                store.set(KEY_WINDOW_STATE, json_val);
-            }
+            compute_next_snapshot(&window, prev.as_ref(), &sample, true)
+        } else {
+            state.get_snapshot()
         }
     } else {
-        // 关闭开关时同步清理旧几何缓存，确保下次重启和重新开启时状态干净
-        state.set_snapshot(None);
-        let _ = store.delete(KEY_WINDOW_STATE);
-    }
+        None
+    };
 
-    store
-        .save()
-        .map_err(|e| format!("保存窗口设置失败: {}", e))?;
+    // 先原子落盘，成功后才更新内存开关与快照，保证写盘失败时内存与磁盘一致
+    save_window_state_file(&state_path, enabled, snap_to_save.as_ref())?;
 
+    state.set_enabled_flag(enabled);
+    state.set_snapshot(snap_to_save);
+    state.set_persist_blocked(false);
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     fn sample_monitor(x: i32, y: i32, width: u32, height: u32) -> MonitorWorkArea {
         MonitorWorkArea {
@@ -1938,6 +2121,85 @@ mod tests {
     }
 
     #[test]
+    fn test_load_or_migrate_window_state_file_migrates_legacy_without_touching_legacy() {
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("moyu_ws_migrate_{}_{}", std::process::id(), ts));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let state_path = dir.join(WINDOW_STATE_FILE);
+        let legacy_path = dir.join(SETTINGS_STORE_FILE);
+        let legacy_json = r#"{
+  "progress_book1": 420,
+  "pref_remember_window_state": true,
+  "window_state": {
+    "x": 150,
+    "y": 90,
+    "width": 1120,
+    "height": 740,
+    "maximized": false,
+    "scale_factor": 1.25
+  }
+}"#;
+        std::fs::write(&legacy_path, legacy_json).unwrap();
+
+        let (enabled, migrated) = load_or_migrate_window_state_file(&state_path, &legacy_path);
+        assert!(enabled);
+        let snap = migrated.expect("should migrate valid window_state");
+        assert_eq!(snap.width, 1120);
+        assert_eq!(snap.height, 740);
+        assert_eq!(snap.scale_factor, Some(1.25));
+        assert!(state_path.exists());
+
+        // 确保旧文件中的阅读进度完全保留且未被修改
+        assert_eq!(std::fs::read_to_string(&legacy_path).unwrap(), legacy_json);
+
+        // 再次读取应直接走 window-state.json
+        let (enabled2, loaded2) = load_or_migrate_window_state_file(&state_path, &legacy_path);
+        assert!(enabled2);
+        assert_eq!(loaded2, Some(snap));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_load_or_migrate_window_state_file_backs_up_corrupt_state_file() {
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("moyu_ws_corrupt_{}_{}", std::process::id(), ts));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let state_path = dir.join(WINDOW_STATE_FILE);
+        let legacy_path = dir.join(SETTINGS_STORE_FILE);
+        std::fs::write(&state_path, "{truncated").unwrap();
+
+        let (enabled, loaded) = load_or_migrate_window_state_file(&state_path, &legacy_path);
+        assert!(enabled);
+        assert_eq!(loaded, None);
+        assert!(!state_path.exists());
+
+        let has_bak = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().contains("window-state.json.corrupt."));
+        assert!(has_bak);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_window_state_manager_shutdown_guard() {
+        let mgr = WindowStateManager::default();
+        assert!(!mgr.is_shutting_down());
+        mgr.mark_shutting_down();
+        assert!(mgr.is_shutting_down());
+    }
+
+    #[test]
     fn test_window_state_manager_mark_shown_once_is_idempotent() {
         let mgr = WindowStateManager::default();
         assert!(!mgr.is_shown());
@@ -1963,5 +2225,111 @@ mod tests {
             centered_geometry_in_area(&area, 2000, 1200),
             (100, 40, 1440, 900)
         );
+    }
+
+    #[test]
+    fn test_load_window_state_read_io_error_blocks_persist_without_backup() {
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("moyu_ws_ioerr_{}_{}", std::process::id(), ts));
+        let state_dir = dir.join(WINDOW_STATE_FILE);
+        std::fs::create_dir_all(&state_dir).unwrap();
+        let legacy_path = dir.join(SETTINGS_STORE_FILE);
+
+        let res = load_or_migrate_window_state_detailed(&state_dir, &legacy_path);
+        assert!(res.persist_blocked);
+        assert!(res.snapshot.is_none());
+        assert!(state_dir.is_dir());
+        let has_bak = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().contains(".corrupt."));
+        assert!(!has_bak);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_load_window_state_schema_mismatch_json_object_is_backed_up_and_reset() {
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("moyu_ws_schema_{}_{}", std::process::id(), ts));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let state_path = dir.join(WINDOW_STATE_FILE);
+        let legacy_path = dir.join(SETTINGS_STORE_FILE);
+        let bad_schema = r#"{"remember_window_state":"false"}"#;
+        std::fs::write(&state_path, bad_schema).unwrap();
+
+        let res = load_or_migrate_window_state_detailed(&state_path, &legacy_path);
+        assert!(res.enabled);
+        assert!(res.snapshot.is_none());
+        assert!(!res.persist_blocked);
+        assert!(!state_path.exists());
+
+        let bak_entry = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .find(|e| e.file_name().to_string_lossy().contains("window-state.json.corrupt."));
+        let bak = bak_entry.expect("schema mismatch JSON object should be backed up");
+        assert_eq!(std::fs::read_to_string(bak.path()).unwrap(), bad_schema);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_load_window_state_corrupt_legacy_settings_is_never_moved() {
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("moyu_ws_legacy_corrupt_{}_{}", std::process::id(), ts));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let state_path = dir.join(WINDOW_STATE_FILE);
+        let legacy_path = dir.join(SETTINGS_STORE_FILE);
+        std::fs::write(&legacy_path, "{corrupt_legacy").unwrap();
+
+        let res = load_or_migrate_window_state_detailed(&state_path, &legacy_path);
+        assert!(res.enabled);
+        assert!(res.snapshot.is_none());
+        assert!(!res.persist_blocked);
+        assert_eq!(std::fs::read_to_string(&legacy_path).unwrap(), "{corrupt_legacy");
+        let has_bak = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().contains(".corrupt."));
+        assert!(!has_bak);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_read_remember_window_state_readonly_has_no_disk_side_effects() {
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("moyu_ws_ro_{}_{}", std::process::id(), ts));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let state_path = dir.join(WINDOW_STATE_FILE);
+        std::fs::write(&state_path, "{broken").unwrap();
+        assert_eq!(read_remember_window_state_readonly(&state_path), None);
+        assert_eq!(std::fs::read_to_string(&state_path).unwrap(), "{broken");
+        let has_bak = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().contains(".corrupt."));
+        assert!(!has_bak);
+
+        std::fs::write(&state_path, r#"{"remember_window_state":false}"#).unwrap();
+        assert_eq!(read_remember_window_state_readonly(&state_path), Some(false));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -7,6 +7,10 @@ import {
   toggleMainWindowMaximize,
   createWindowMaximizedMonitor,
 } from '../src/utils/windowStatePrefs.js';
+import {
+  saveReadingProgress,
+  loadReadingProgress,
+} from '../src/utils/store.js';
 import { translations } from '../src/i18n/locales.js';
 
 function createMemoryStorage(initial = {}) {
@@ -233,7 +237,36 @@ export async function testWindowStateSettings() {
     monitor.stop();
   }
 
-  // 9. 校验中英文 i18n 文案存在
+  // 9. 阅读进度原子 IPC 读写与非 Tauri localStorage 降级
+  {
+    const calls = [];
+    const invokeFn = async (cmd, args) => {
+      calls.push({ cmd, args });
+      if (cmd === 'load_reading_progress') {
+        return args.bookId === 'zero_book' ? 0 : 'epubcfi(/6/2)';
+      }
+      return null;
+    };
+
+    await saveReadingProgress('book_1', 350, { invokeFn });
+    const loadedCfi = await loadReadingProgress('book_1', { invokeFn });
+    const loadedZero = await loadReadingProgress('zero_book', { invokeFn });
+    assert.equal(loadedCfi, 'epubcfi(/6/2)');
+    assert.equal(loadedZero, 0);
+    assert.deepEqual(calls, [
+      { cmd: 'save_reading_progress', args: { bookId: 'book_1', value: 350 } },
+      { cmd: 'load_reading_progress', args: { bookId: 'book_1' } },
+      { cmd: 'load_reading_progress', args: { bookId: 'zero_book' } },
+    ]);
+
+    // 非 Tauri 环境回退 localStorage
+    const storage = createMemoryStorage();
+    await saveReadingProgress('local_txt', 0, { storage });
+    assert.equal(await loadReadingProgress('local_txt', { storage }), 0);
+    assert.equal(await loadReadingProgress('missing_txt', { storage }), null);
+  }
+
+  // 10. 校验中英文 i18n 文案存在
   assert.ok(translations.zh['settings.startup.rememberWindow']);
   assert.ok(translations.en['settings.startup.rememberWindow']);
 

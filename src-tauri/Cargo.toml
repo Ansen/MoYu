@@ -1,6 +1,6 @@
 [package]
 name = "moyu"
-version = "0.1.37"
+version = "0.1.38"
 description = "MoYu Reader"
 authors = ["you"]
 license = ""

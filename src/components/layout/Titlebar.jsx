@@ -246,6 +246,9 @@ export default function Titlebar({ theme, setTheme, openSettings, openHelp, open
           <button 
             onClick={() => {
               try {
+                window.dispatchEvent(new Event('moyu:before-close'));
+              } catch {}
+              try {
                 Promise.resolve(getCurrentWindow().close()).catch(() => {});
               } catch {}
             }}
