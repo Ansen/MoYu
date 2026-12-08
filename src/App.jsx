@@ -52,6 +52,8 @@ function App() {
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [theme, setTheme] = useState(getInitialTheme);
   const [updateInfo, setUpdateInfo] = useState(null);
+  const [updateInstallState, setUpdateInstallState] = useState('idle'); // idle, installing, error
+  const [updateProgress, setUpdateProgress] = useState(null);
   const { t } = useI18n();
 
   // Lift ebook state up to share between Home and Library
@@ -335,13 +337,19 @@ function App() {
           <AboutModal 
             isOpen={isAboutOpen} 
             onClose={() => setIsAboutOpen(false)} 
+            onUpdateFound={(info) => {
+              setUpdateInfo(info);
+              setUpdateInstallState('idle');
+              setUpdateProgress(null);
+              setIsAboutOpen(false);
+            }}
           />
         )}
       </Suspense>
       
-      {/* Update Banner */}
+      {/* Unified Bottom-Right Update Banner */}
       {updateInfo && (
-        <div className="fixed bottom-6 right-6 z-50 bg-white dark:bg-[#252525] shadow-2xl rounded-2xl border border-indigo-100 dark:border-indigo-900/50 p-4 animate-in slide-in-from-bottom-5 fade-in duration-300 w-84 max-w-[90vw]">
+        <div className="fixed bottom-6 right-6 z-[10000] bg-white dark:bg-[#252525] shadow-2xl rounded-2xl border border-indigo-100 dark:border-indigo-900/50 p-4 animate-in slide-in-from-bottom-5 fade-in duration-300 w-84 max-w-[90vw]">
           <div className="flex justify-between items-start mb-2">
             <h3 className="font-bold text-indigo-600 dark:text-indigo-400 text-sm flex items-center gap-2">
               <span className="relative flex h-2 w-2">
@@ -350,36 +358,72 @@ function App() {
               </span>
               {t('update.available')} (v{updateInfo.version})
             </h3>
-            <button onClick={() => setUpdateInfo(null)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-            </button>
+            {updateInstallState !== 'installing' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setUpdateInfo(null);
+                  setUpdateInstallState('idle');
+                  setUpdateProgress(null);
+                }}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 cursor-pointer"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+              </button>
+            )}
           </div>
           
           {/* Release Notes Preview */}
           {(updateInfo.body || updateInfo.notes) && (
-            <div className="my-2 p-2.5 bg-slate-50 dark:bg-[#1a1a1a] rounded-lg border border-slate-100 dark:border-[#333333] max-h-32 overflow-y-auto custom-scrollbar text-[12px] text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
+            <div className="my-2 p-2.5 bg-slate-50 dark:bg-[#1a1a1a] rounded-lg border border-slate-100 dark:border-[#333333] max-h-36 overflow-y-auto custom-scrollbar text-[12px] text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
               {updateInfo.body || updateInfo.notes}
             </div>
           )}
 
-          <div className="flex mt-3">
-            <button 
-              onClick={async () => {
-                const btn = document.getElementById('btn-silent-update');
-                if (btn) btn.innerText = t('update.downloading');
-                try {
-                  const { installUpdate } = await import('./utils/updater');
-                  await installUpdate(updateInfo);
-                } catch {
-                  if (btn) btn.innerText = t('update.failed');
-                }
-              }}
-              id="btn-silent-update"
-              className="flex-1 px-3 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors text-center shadow-xs"
-            >
-              {t('update.install.restart')}
-            </button>
-          </div>
+          {updateInstallState === 'installing' ? (
+            <div className="mt-3 flex flex-col items-center space-y-2 p-2.5 bg-indigo-50/80 dark:bg-indigo-900/20 rounded-xl border border-indigo-100 dark:border-indigo-800/30">
+              <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-400">
+                {t('update.downloading')}
+              </p>
+              {updateProgress && updateProgress.total > 0 && (
+                <div className="w-full">
+                  <div className="w-full bg-indigo-200 dark:bg-indigo-900 rounded-full h-1.5 mb-1">
+                    <div
+                      className="bg-indigo-600 h-1.5 rounded-full transition-all duration-150"
+                      style={{ width: `${Math.min(100, Math.round((updateProgress.downloaded / updateProgress.total) * 100))}%` }}
+                    ></div>
+                  </div>
+                  <p className="text-[10px] text-center text-indigo-500 font-mono tabular-nums">
+                    {Math.round((updateProgress.downloaded / 1024 / 1024) * 10) / 10} MB / {Math.round((updateProgress.total / 1024 / 1024) * 10) / 10} MB
+                  </p>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="mt-3 space-y-1.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  setUpdateInstallState('installing');
+                  setUpdateProgress(null);
+                  try {
+                    const { installUpdate } = await import('./utils/updater');
+                    await installUpdate(updateInfo, (downloaded, total) => {
+                      setUpdateProgress({ downloaded, total });
+                    });
+                  } catch {
+                    setUpdateInstallState('error');
+                  }
+                }}
+                className="w-full px-3 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors text-center shadow-xs cursor-pointer"
+              >
+                {t('update.install.restart')}
+              </button>
+              {updateInstallState === 'error' && (
+                <p className="text-[11px] text-center text-rose-500 font-medium">{t('update.failed')}</p>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

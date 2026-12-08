@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { X, Mail, Globe, Info, Smartphone } from 'lucide-react';
 import { getVersion } from '@tauri-apps/api/app';
-import { checkForUpdates, installUpdate } from '../utils/updater';
+import { checkForUpdates } from '../utils/updater';
 import { useI18n } from '../i18n';
 import { handleDevtoolsEasterEgg } from '../utils/easterEgg';
-import hamToolsQr from '../assets/ham-tools.jpg';
+import miniProgramQr from '../assets/morse-miniprogram-qrcode.jpg';
 
 const GithubIcon = ({ size = 16, className = "" }) => (
   <svg 
@@ -23,14 +23,10 @@ const GithubIcon = ({ size = 16, className = "" }) => (
   </svg>
 );
 
-export default function AboutModal({ isOpen, onClose }) {
+export default function AboutModal({ isOpen, onClose, onUpdateFound }) {
   const [version, setVersion] = useState(typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v...');
   const { t } = useI18n();
-  const [updateStatus, setUpdateStatus] = useState('idle'); // idle, checking, available, installing, uptodate, error
-  const [latestVer, setLatestVer] = useState('');
-  const [updateObj, setUpdateObj] = useState(null);
-  const [installProgress, setInstallProgress] = useState(null);
-  const [showQr, setShowQr] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState('idle'); // idle, checking, uptodate, error
 
   useEffect(() => {
     try {
@@ -41,27 +37,15 @@ export default function AboutModal({ isOpen, onClose }) {
   const handleCheckUpdate = async () => {
     try {
       setUpdateStatus('checking');
-      setInstallProgress(null);
       const { hasUpdate, updateInfo } = await checkForUpdates();
-      if (hasUpdate) {
-        setLatestVer(updateInfo.version);
-        setUpdateObj(updateInfo);
-        setUpdateStatus('available');
+      if (hasUpdate && updateInfo) {
+        setUpdateStatus('idle');
+        if (onUpdateFound) {
+          onUpdateFound(updateInfo);
+        }
       } else {
         setUpdateStatus('uptodate');
       }
-    } catch {
-      setUpdateStatus('error');
-    }
-  };
-
-  const handleInstall = async () => {
-    if (!updateObj) return;
-    try {
-      setUpdateStatus('installing');
-      await installUpdate(updateObj, (downloaded, total) => {
-        setInstallProgress({ downloaded, total });
-      });
     } catch {
       setUpdateStatus('error');
     }
@@ -89,198 +73,161 @@ export default function AboutModal({ isOpen, onClose }) {
       ></div>
 
       {/* Modal Content */}
-      <div className="relative w-full max-w-sm bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-slate-200 dark:border-[#333333]">
+      <div className="relative w-full max-w-[420px] max-h-[calc(100vh-3rem)] flex flex-col bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-slate-200 dark:border-[#333333]">
         
         {/* Header Background */}
-        <div className="h-28 bg-gradient-to-br from-indigo-600 to-slate-900 relative flex flex-col items-center justify-center pt-2 select-none cursor-default">
+        <div className="h-20 shrink-0 bg-gradient-to-br from-indigo-600 to-slate-900 relative flex items-center justify-center gap-2.5 select-none cursor-default">
           <img 
             src="/logo.png" 
-            className="w-10 h-10 object-contain drop-shadow-md mb-1 cursor-default" 
+            className="w-9 h-9 object-contain drop-shadow-md cursor-default" 
             alt="MoYu Logo"
             onClick={handleDevtoolsEasterEgg}
           />
           <h1 
-            className="text-2xl font-extrabold text-white tracking-wider drop-shadow-md z-10 flex items-center gap-2 cursor-default"
+            className="text-xl font-extrabold text-white tracking-wider drop-shadow-md z-10 cursor-default"
             onClick={handleDevtoolsEasterEgg}
           >
             MoYu 摩语
           </h1>
           <button 
+            type="button"
             onClick={onClose}
-            className="absolute top-3 right-3 p-1.5 rounded-full bg-black/20 text-white/80 hover:bg-black/40 hover:text-white transition-colors z-20 cursor-pointer"
+            className="absolute top-2.5 right-2.5 p-1.5 rounded-full bg-black/20 text-white/80 hover:bg-black/40 hover:text-white transition-colors z-20 cursor-pointer"
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-6 pt-5">
-          <div className="text-center mb-6 select-none">
+        <div className="px-5 py-4 overflow-y-auto custom-scrollbar">
+          <div className="text-center mb-3.5 select-none">
             <h2 
-              className="text-lg font-bold text-slate-800 dark:text-[#eeeeee] cursor-default inline-block"
+              className="text-base font-bold text-slate-800 dark:text-[#eeeeee] cursor-default inline-block"
               onClick={handleDevtoolsEasterEgg}
             >
               {version}
             </h2>
-            <p className="text-[13px] text-slate-500 dark:text-[#999999] mt-1">{t('home.subtitle')}</p>
+            <p className="text-[12px] text-slate-500 dark:text-[#999999] mt-0.5">{t('home.subtitle')}</p>
           </div>
 
-          <div className="space-y-3">
-            <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-[#222222] border border-slate-100 dark:border-[#2a2a2a]">
-              <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center shrink-0">
-                <Info size={16} className="text-indigo-600 dark:text-indigo-400" />
+          <div className="space-y-2.5">
+            {/* 2x2 紧凑信息网格：作者 / 网站 / 开源仓库 / 联系邮箱 */}
+            <div className="grid grid-cols-2 gap-2">
+              <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#222222] border border-slate-100 dark:border-[#2a2a2a]">
+                <div className="w-7 h-7 rounded-full bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center shrink-0">
+                  <Info size={14} className="text-indigo-600 dark:text-indigo-400" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider leading-tight">{t('about.author')}</p>
+                  <p className="text-[13px] font-medium text-slate-700 dark:text-[#cccccc] truncate mt-0.5">BA8BAK</p>
+                </div>
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">{t('about.author')}</p>
-                <p className="text-[14px] font-medium text-slate-700 dark:text-[#cccccc] truncate">BA8BAK</p>
+
+              <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#222222] border border-slate-100 dark:border-[#2a2a2a]">
+                <div className="w-7 h-7 rounded-full bg-sky-100 dark:bg-sky-900/40 flex items-center justify-center shrink-0">
+                  <Globe size={14} className="text-sky-600 dark:text-sky-400" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider leading-tight">{t('about.website')}</p>
+                  <a 
+                    href="https://ba8bak.de" 
+                    target="_blank" rel="noopener noreferrer"
+                    title="https://ba8bak.de"
+                    className="text-[13px] font-medium text-sky-600 dark:text-sky-400 hover:underline truncate block mt-0.5"
+                  >
+                    ba8bak.de
+                  </a>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#222222] border border-slate-100 dark:border-[#2a2a2a]">
+                <div className="w-7 h-7 rounded-full bg-purple-100 dark:bg-purple-900/40 flex items-center justify-center shrink-0">
+                  <GithubIcon size={14} className="text-purple-600 dark:text-purple-400" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider leading-tight">{t('about.repo')}</p>
+                  <a 
+                    href="https://github.com/Ansen/MoYu" 
+                    target="_blank" rel="noopener noreferrer"
+                    title="https://github.com/Ansen/MoYu"
+                    className="text-[12.5px] font-medium text-purple-600 dark:text-purple-400 hover:underline truncate block mt-0.5"
+                  >
+                    Ansen/MoYu
+                  </a>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#222222] border border-slate-100 dark:border-[#2a2a2a]">
+                <div className="w-7 h-7 rounded-full bg-rose-100 dark:bg-rose-900/40 flex items-center justify-center shrink-0">
+                  <Mail size={14} className="text-rose-600 dark:text-rose-400" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider leading-tight">{t('about.email')}</p>
+                  <a 
+                    href="mailto:cq.ba8bak@gmail.com" 
+                    title="cq.ba8bak@gmail.com"
+                    className="text-[12px] font-medium text-rose-600 dark:text-rose-400 hover:underline truncate block mt-0.5"
+                  >
+                    cq.ba8bak@gmail.com
+                  </a>
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-[#222222] border border-slate-100 dark:border-[#2a2a2a]">
-              <div className="w-8 h-8 rounded-full bg-purple-100 dark:bg-purple-900/40 flex items-center justify-center shrink-0">
-                <GithubIcon size={16} className="text-purple-600 dark:text-purple-400" />
+            {/* 微信小程序常驻展开卡片（左码右文） */}
+            <div className="flex items-center gap-3.5 p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-800/30 select-none">
+              <div className="p-1 rounded-lg bg-white shrink-0 border border-emerald-200/70 dark:border-emerald-900/50 shadow-2xs">
+                <img
+                  src={miniProgramQr}
+                  alt={t('about.miniprogram.name', '摩斯密码学习与练习')}
+                  className="w-20 h-20 rounded-md object-contain block"
+                />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">{t('about.repo')}</p>
-                <a 
-                  href="https://github.com/Ansen/MoYu" 
-                  target="_blank" rel="noopener noreferrer"
-                  className="text-[14px] font-medium text-purple-600 dark:text-purple-400 hover:underline truncate block"
-                >
-                  https://github.com/Ansen/MoYu
-                </a>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-[#222222] border border-slate-100 dark:border-[#2a2a2a]">
-              <div className="w-8 h-8 rounded-full bg-sky-100 dark:bg-sky-900/40 flex items-center justify-center shrink-0">
-                <Globe size={16} className="text-sky-600 dark:text-sky-400" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">{t('about.website')}</p>
-                <a 
-                  href="https://ba8bak.de" 
-                  target="_blank" rel="noopener noreferrer"
-                  className="text-[14px] font-medium text-sky-600 dark:text-sky-400 hover:underline truncate block"
-                >
-                  https://ba8bak.de
-                </a>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-[#222222] border border-slate-100 dark:border-[#2a2a2a]">
-              <div className="w-8 h-8 rounded-full bg-rose-100 dark:bg-rose-900/40 flex items-center justify-center shrink-0">
-                <Mail size={16} className="text-rose-600 dark:text-rose-400" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">{t('about.email')}</p>
-                <a 
-                  href="mailto:cq.ba8bak@gmail.com" 
-                  className="text-[14px] font-medium text-rose-600 dark:text-rose-400 hover:underline truncate block"
-                >
-                  cq.ba8bak@gmail.com
-                </a>
-              </div>
-            </div>
-
-            <div 
-              onClick={() => setShowQr(prev => !prev)}
-              className="flex items-center gap-3 p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-800/30 cursor-pointer hover:bg-emerald-100/60 dark:hover:bg-emerald-950/40 transition-colors select-none"
-            >
-              <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center shrink-0">
-                <Smartphone size={16} className="text-emerald-600 dark:text-emerald-400" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold uppercase tracking-wider">{t('about.miniprogram.title')}</p>
-                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 font-medium">随时随地</span>
-                  </div>
-                  <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-                    {showQr ? t('about.miniprogram.hide_qr', '收起码') : t('about.miniprogram.show_qr', '扫码')}
+                <div className="flex items-center gap-1.5">
+                  <Smartphone size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold uppercase tracking-wider truncate">
+                    {t('about.miniprogram.title')}
+                  </p>
+                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 font-medium leading-none shrink-0">
+                    随时随地
                   </span>
                 </div>
-                <p className="text-[13px] font-medium text-slate-700 dark:text-[#cccccc] truncate">
-                  {t('about.miniprogram.desc')}
+                <p className="text-[14px] font-bold text-slate-800 dark:text-slate-100 mt-1 truncate">
+                  {t('about.miniprogram.name', '摩斯密码学习与练习')}
+                </p>
+                <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
+                  {t('about.miniprogram.scan_tip', '微信扫一扫 · 打开「摩斯密码学习与练习」即刻练习')}
                 </p>
               </div>
             </div>
-
-            {showQr && (
-              <div className="flex flex-col items-center p-3.5 rounded-xl bg-white dark:bg-[#1a1a1a] border border-emerald-200 dark:border-emerald-900/50 shadow-xs">
-                <img src={hamToolsQr} alt="HAM百宝箱" className="w-32 h-32 rounded-lg object-contain shadow-xs border border-slate-100 dark:border-[#2a2a2a]" />
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 font-medium">微信扫一扫 · 打开「HAM百宝箱」即刻练习</p>
-              </div>
-            )}
           </div>
           
-          <div className="mt-6 flex flex-col items-center">
-            {updateStatus === 'idle' || updateStatus === 'error' || updateStatus === 'uptodate' ? (
+          <div className="mt-4 flex flex-col items-center">
+            {updateStatus === 'checking' ? (
+              <div className="flex items-center gap-2 text-xs text-indigo-600 dark:text-indigo-400 py-1.5">
+                <span className="animate-spin h-3.5 w-3.5 border-2 border-indigo-600 border-t-transparent rounded-full"></span>
+                {t('update.checking')}
+              </div>
+            ) : (
               <button 
+                type="button"
                 onClick={handleCheckUpdate}
-                className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors shadow-sm"
+                className="px-4 py-1.5 text-[13px] font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors shadow-sm cursor-pointer"
               >
                 {t('update.check')}
               </button>
-            ) : updateStatus === 'checking' ? (
-              <div className="flex items-center gap-2 text-sm text-indigo-600 dark:text-indigo-400">
-                <span className="animate-spin h-4 w-4 border-2 border-indigo-600 border-t-transparent rounded-full"></span>
-                {t('update.checking')}
-              </div>
-            ) : updateStatus === 'available' ? (
-              <div className="w-full flex flex-col space-y-3 p-3.5 bg-indigo-50/70 dark:bg-indigo-900/20 rounded-xl border border-indigo-100 dark:border-indigo-800/30">
-                <div className="text-center">
-                  <p className="text-sm font-bold text-indigo-700 dark:text-indigo-400">
-                    {t('update.available')} (v{latestVer})
-                  </p>
-                </div>
-
-                {/* Release Notes */}
-                {(updateObj?.body || updateObj?.notes) && (
-                  <div className="p-2.5 bg-white/90 dark:bg-[#1e1e1e]/90 rounded-lg border border-indigo-100 dark:border-[#333333] max-h-28 overflow-y-auto custom-scrollbar text-[11px] text-slate-600 dark:text-slate-300 whitespace-pre-wrap text-left leading-relaxed">
-                    {updateObj.body || updateObj.notes}
-                  </div>
-                )}
-
-                <div className="flex gap-2 w-full">
-                  <button 
-                    onClick={handleInstall}
-                    className="flex-1 px-3 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors text-center shadow-xs cursor-pointer"
-                  >
-                    {t('update.install.restart')}
-                  </button>
-                </div>
-              </div>
-            ) : updateStatus === 'installing' ? (
-              <div className="w-full flex flex-col items-center space-y-3 p-3 bg-indigo-50 dark:bg-indigo-900/20 rounded-xl border border-indigo-100 dark:border-indigo-800/30">
-                <p className="text-sm font-bold text-indigo-700 dark:text-indigo-400">
-                  {t('update.downloading')}
-                </p>
-                {installProgress && installProgress.total > 0 && (
-                  <div className="w-full">
-                    <div className="w-full bg-indigo-200 dark:bg-indigo-900 rounded-full h-1.5 mb-1">
-                      <div 
-                        className="bg-indigo-600 h-1.5 rounded-full" 
-                        style={{ width: `${Math.min(100, Math.round((installProgress.downloaded / installProgress.total) * 100))}%` }}
-                      ></div>
-                    </div>
-                    <p className="text-[10px] text-center text-indigo-500">
-                      {Math.round(installProgress.downloaded / 1024 / 1024 * 10) / 10} MB / {Math.round(installProgress.total / 1024 / 1024 * 10) / 10} MB
-                    </p>
-                  </div>
-                )}
-              </div>
-            ) : null}
+            )}
             
             {updateStatus === 'uptodate' && (
-              <p className="mt-2 text-xs text-green-600 dark:text-green-400 font-medium">{t('update.uptodate')}</p>
+              <p className="mt-1.5 text-xs text-green-600 dark:text-green-400 font-medium">{t('update.uptodate')}</p>
             )}
             {updateStatus === 'error' && (
-              <p className="mt-2 text-xs text-rose-500 font-medium">{t('update.failed')}</p>
+              <p className="mt-1.5 text-xs text-rose-500 font-medium">{t('update.failed')}</p>
             )}
           </div>
           
-          <div className="mt-6 text-center">
+          <div className="mt-3 text-center">
             <p className="text-[11px] text-slate-400 dark:text-[#666666]">
               &copy; {new Date().getFullYear()} BA8BAK. All rights reserved.
             </p>

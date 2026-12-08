@@ -74,8 +74,8 @@ const translations = {
     "dl.mac.desc": "macOS 11.0+ (Universal / Apple Silicon & Intel)",
     "dl.linux.desc": "Ubuntu, Debian, Fedora, Arch 等主流发行版",
     "dl.mobile.title": "移动端 · 微信小程序",
-    "dl.mobile.desc": "免安装即开即用 · 微信扫码即刻体验「HAM百宝箱」",
-    "dl.mobile.qr_tip": "微信扫一扫 · 打开 HAM百宝箱",
+    "dl.mobile.desc": "免安装即开即用 · 微信扫码即刻体验「摩斯密码学习与练习」",
+    "dl.mobile.qr_tip": "微信扫一扫 · 打开「摩斯密码学习与练习」",
     "dl.mobile.status": "🟢 微信小程序已就绪",
 
     "footer.desc": "专业的摩尔斯电码与标准电码训练终端。在无声的电波中，传递我们的专属密语。",
@@ -156,8 +156,8 @@ const translations = {
     "dl.mac.desc": "macOS 11.0+ (Universal / Apple Silicon & Intel)",
     "dl.linux.desc": "Ubuntu, Debian, Fedora, Arch Linux",
     "dl.mobile.title": "Mobile · WeChat Mini Program",
-    "dl.mobile.desc": "Zero-install, instant access · Scan QR code to launch HAM Tools",
-    "dl.mobile.qr_tip": "Scan with WeChat to open HAM Tools",
+    "dl.mobile.desc": "Zero-install, instant access · Scan QR code to launch Morse Code Study & Practice",
+    "dl.mobile.qr_tip": "Scan with WeChat to open Morse Code Study & Practice",
     "dl.mobile.status": "🟢 Mini Program Ready",
 
     "footer.desc": "A professional Morse code and Chinese Telecode training terminal. Sending our secret codes across silent radio waves.",
@@ -347,7 +347,7 @@ function detectAndHighlightPlatform() {
     name = 'Linux (x86_64 .deb)';
     targetUrl = urls.linuxDeb;
   } else if (p === 'android' || p === 'ios') {
-    name = currentLang === 'zh' ? '微信小程序「HAM百宝箱」' : 'WeChat Mini Program (HAM Tools)';
+    name = currentLang === 'zh' ? '微信小程序「摩斯密码学习与练习」' : 'WeChat Mini Program (Morse Code Study & Practice)';
     targetUrl = '#downloads';
   }
 
@@ -360,7 +360,7 @@ function detectAndHighlightPlatform() {
     const textSpan = mainBtn.querySelector('.btn-text');
     if (textSpan) {
       if (p === 'android' || p === 'ios') {
-        textSpan.textContent = currentLang === 'zh' ? '移动端 · 打开「HAM百宝箱」小程序' : 'Open HAM Tools Mini Program';
+        textSpan.textContent = currentLang === 'zh' ? '移动端 · 打开「摩斯密码学习与练习」小程序' : 'Open Morse Code Study & Practice';
       } else {
         textSpan.textContent = `${translations[currentLang]["hero.download_auto"]} (${name.split(' ')[0]})`;
       }

@@ -2158,7 +2158,7 @@ dependencies = [
 
 [[package]]
 name = "moyu"
-version = "0.1.40"
+version = "0.1.41"
 dependencies = [
  "epub-builder",
  "log",
