@@ -26,7 +26,7 @@
         "backgroundThrottling": "disabled",
         "decorations": false,
         "transparent": false,
-        "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,msSpeechRecognitionServiceUseCetoService"
+        "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required --disk-cache-size=33554432 --disable-component-update --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,msSpeechRecognitionServiceUseCetoService"
       }
     ],
     "security": {

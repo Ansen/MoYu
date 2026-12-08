@@ -9,6 +9,8 @@ mod atomic_store;
 mod audio_export;
 #[cfg(not(test))]
 mod serial;
+#[cfg_attr(any(test, not(target_os = "windows")), allow(dead_code))]
+mod webview_cleanup;
 #[cfg_attr(test, allow(dead_code))]
 mod window_state;
 #[cfg(not(test))]
@@ -20,6 +22,8 @@ use serial::{
     connect_serial_port, disconnect_serial_port, get_serial_status, spawn_serial_monitor,
     SerialManagerState,
 };
+#[cfg(not(test))]
+use webview_cleanup::{spawn_delayed_webview_cleanup, WebviewCleanupState};
 #[cfg(not(test))]
 use window_state::{
     get_remember_window_state, handle_app_exit, is_main_window_maximized,
@@ -132,11 +136,13 @@ pub fn run() {
     let serial_state = SerialManagerState::default();
     let window_state = WindowStateManager::default();
     let reading_progress_store = ReadingProgressStore::default();
+    let webview_cleanup_state = WebviewCleanupState::default();
 
     let builder = tauri::Builder::default()
         .manage(serial_state)
         .manage(window_state)
         .manage(reading_progress_store)
+        .manage(webview_cleanup_state)
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
@@ -177,6 +183,9 @@ pub fn run() {
             let state = app.state::<SerialManagerState>();
             spawn_serial_monitor(app.handle().clone(), &state);
 
+            // 启动后延迟在后台按白名单清理 WebView 缓存（含旧版 com.moyu.app 残留）
+            spawn_delayed_webview_cleanup(app.handle().clone());
+
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -184,6 +193,7 @@ pub fn run() {
 
     app.run(|app_handle, event| {
         if let tauri::RunEvent::Exit = event {
+            app_handle.state::<WebviewCleanupState>().cancel();
             handle_app_exit(app_handle);
         }
     });

@@ -1,6 +1,6 @@
 [package]
 name = "moyu"
-version = "0.1.38"
+version = "0.1.39"
 description = "MoYu Reader"
 authors = ["you"]
 license = ""
@@ -15,7 +15,7 @@ name = "moyu_lib"
 crate-type = ["staticlib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2.6.3", features = [] }
+tauri-build = { version = "2.8.0", features = [] }
 
 [dependencies]
 serde_json = "1.0"
