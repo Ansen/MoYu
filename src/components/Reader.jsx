@@ -4,6 +4,7 @@ import ReaderHeader from './reader/ReaderHeader';
 import { useMorseAudio } from '../hooks/useMorseAudio';
 import { useRadioInterference } from '../hooks/useRadioInterference';
 import TxtEngine from './reader/TxtEngine';
+import MarkerProgressOverlay from './reader/MarkerProgressOverlay';
 import { parseTelegramContent } from '../utils/telegramParser';
 import TocSidebar from './reader/TocSidebar';
 import { useI18n } from '../i18n';
@@ -74,6 +75,7 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
   const [enableMarkers, setEnableMarkers] = useState(() => localStorage.getItem('pref_reader_enable_markers') !== 'false');
   const [prefixMarker, setPrefixMarker] = useState(() => localStorage.getItem('pref_reader_prefix_marker') || '===');
   const [suffixMarker, setSuffixMarker] = useState(() => localStorage.getItem('pref_reader_suffix_marker') || 'iii');
+  const [showMarkerOverlay, setShowMarkerOverlay] = useState(() => localStorage.getItem('pref_reader_marker_overlay') !== 'false');
   const [isTraining, setIsTraining] = useState(() => {
     if (typeof initialTraining === 'boolean') return initialTraining;
     return localStorage.getItem('pref_reader_follow_training') === 'true';
@@ -210,6 +212,10 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
       useHarmonics: useHarmonics
     });
   }, [baseFontSize, morseSpeed, morseFreq, numberMode, useHarmonics, viewMode, fontFamily, enableMarkers, prefixMarker, suffixMarker, updateAudioConfig]);
+
+  useEffect(() => {
+    localStorage.setItem('pref_reader_marker_overlay', showMarkerOverlay.toString());
+  }, [showMarkerOverlay]);
 
   const totalCharCount = useMemo(() => {
     return parsedTelegram.cleanText
@@ -355,6 +361,8 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
         setPrefixMarker={setPrefixMarker}
         suffixMarker={suffixMarker}
         setSuffixMarker={setSuffixMarker}
+        showMarkerOverlay={showMarkerOverlay}
+        setShowMarkerOverlay={setShowMarkerOverlay}
         isPlaying={isPlaying}
         isPaused={isPaused}
         togglePlay={togglePlay}
@@ -403,6 +411,13 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
                 onChapterChange={handleChapterChange}
               />
             </div>
+
+            {/* 报头/报尾轻量半透明进度浮层 (默认开启，可在更多中关闭) */}
+            <MarkerProgressOverlay
+              activeMarker={activeMarker}
+              isPaused={isPaused}
+              visible={showMarkerOverlay}
+            />
           </div>
 
           {/* 跟发训练独立自闭环模块 (最小改动，未来合并直接调用) */}

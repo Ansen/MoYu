@@ -600,11 +600,19 @@ class DesktopAudioPlayer {
 
     // 1. 报头起止符
     if (startIndex === 0 && enableMarkers && prefixMarker && prefixMarker.trim()) {
-      const pTokens = textToMorseTokens(prefixMarker.trim(), numberMode);
-      for (const tok of pTokens) {
-        queue.push({ ...tok, type: 'prefix', markerText: prefixMarker.trim() });
+      const trimmedPrefix = prefixMarker.trim();
+      const pTokens = textToMorseTokens(trimmedPrefix, numberMode);
+      const markerChars = pTokens.map((tok) => tok.char);
+      for (let i = 0; i < pTokens.length; i++) {
+        queue.push({
+          ...pTokens[i],
+          type: 'prefix',
+          markerText: trimmedPrefix,
+          markerChars,
+          markerIndex: i
+        });
       }
-      queue.push({ char: ' ', code: null });
+      queue.push({ char: ' ', code: null, type: 'prefix_gap', markerText: trimmedPrefix });
     }
 
     // 2. 正文 Tokens
@@ -617,10 +625,18 @@ class DesktopAudioPlayer {
 
     // 3. 报尾起止符
     if (enableMarkers && suffixMarker && suffixMarker.trim()) {
-      queue.push({ char: ' ', code: null });
-      const sTokens = textToMorseTokens(suffixMarker.trim(), numberMode);
-      for (const tok of sTokens) {
-        queue.push({ ...tok, type: 'suffix', markerText: suffixMarker.trim() });
+      const trimmedSuffix = suffixMarker.trim();
+      queue.push({ char: ' ', code: null, type: 'suffix_gap', markerText: trimmedSuffix });
+      const sTokens = textToMorseTokens(trimmedSuffix, numberMode);
+      const markerChars = sTokens.map((tok) => tok.char);
+      for (let i = 0; i < sTokens.length; i++) {
+        queue.push({
+          ...sTokens[i],
+          type: 'suffix',
+          markerText: trimmedSuffix,
+          markerChars,
+          markerIndex: i
+        });
       }
     }
 
@@ -742,7 +758,12 @@ class DesktopAudioPlayer {
           setTimeout(() => {
             if (currentEpoch !== this._scheduleEpoch) return;
             if (this.playbackState.isPlaying && !this.playbackState.isPaused && !this.playbackState.stopRequested) {
-              const markerPayload = { type: item.type, text: item.markerText };
+              const markerPayload = {
+                type: item.type,
+                text: item.markerText,
+                chars: item.markerChars || Array.from(item.markerText || ''),
+                charIndex: item.markerIndex ?? 0
+              };
               this.playbackState.activeMarker = markerPayload;
               this._emitStateChange({ activeMarker: markerPayload });
               if (this.callbacks.onMarkerPlay) {
@@ -1067,7 +1088,12 @@ class DesktopAudioPlayer {
       timeMs: calculatedMs,
       activeToken: (currentItem && currentItem.type === 'body') ? currentItem.rawToken : null,
       activeMarker: (currentItem && (currentItem.type === 'prefix' || currentItem.type === 'suffix'))
-        ? { type: currentItem.type, text: currentItem.markerText }
+        ? {
+            type: currentItem.type,
+            text: currentItem.markerText,
+            chars: currentItem.markerChars || Array.from(currentItem.markerText || ''),
+            charIndex: currentItem.markerIndex ?? 0
+          }
         : null
     };
   }

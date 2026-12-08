@@ -50,6 +50,8 @@ export default function ReaderHeader({
   setPrefixMarker,
   suffixMarker = 'iii',
   setSuffixMarker,
+  showMarkerOverlay = true,
+  setShowMarkerOverlay,
   isPlaying,
   isPaused,
   togglePlay,
@@ -774,6 +776,29 @@ export default function ReaderHeader({
                             className="w-28 h-7 px-2.5 text-[12.5px] font-mono text-right rounded-md bg-slate-100 dark:bg-[#252525] border border-slate-200/80 dark:border-[#333333] text-slate-800 dark:text-slate-200 focus:outline-hidden focus:border-indigo-500 shadow-2xs transition-all"
                           />
                         </div>
+
+                        {/* Marker Progress Overlay Sub-Toggle (默认开启) */}
+                        {setShowMarkerOverlay && (
+                          <div
+                            className="flex items-center justify-between py-1 px-2 rounded-lg hover:bg-slate-50 dark:hover:bg-[#252525]/60 transition-colors"
+                            title={t('reader.markers.overlayDesc', '发报头/报尾时在正文上层显示半透明进度浮层')}
+                          >
+                            <span className="text-[12px] text-slate-600 dark:text-slate-400">
+                              {t('reader.markers.overlay', '进度浮层提示')}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setShowMarkerOverlay(!showMarkerOverlay)}
+                              className={`h-4.5 w-8 shrink-0 rounded-full transition-colors relative cursor-pointer ${showMarkerOverlay ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-[#3e3e3e]'
+                                }`}
+                            >
+                              <span
+                                className={`absolute top-0.5 left-0.5 h-3.5 w-3.5 rounded-full bg-white transition-transform shadow-xs ${showMarkerOverlay ? 'translate-x-3.5' : 'translate-x-0'
+                                  }`}
+                              />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
