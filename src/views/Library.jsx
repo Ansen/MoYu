@@ -58,7 +58,7 @@ export default function LibraryView({ ebook }) {
                 type="button"
                 onClick={() => setIsBatchMp3ModalOpen(true)}
                 disabled={loading}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-lg border border-sky-100 dark:border-sky-500/20 bg-sky-50/50 dark:bg-sky-500/10 text-sky-600 dark:text-sky-400 hover:bg-sky-100 dark:hover:bg-sky-500/20 transition-all font-medium text-[13px] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                className="flex items-center gap-2 px-5 py-2.5 rounded-lg border border-indigo-100 dark:border-indigo-500/20 bg-indigo-50/50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 transition-all font-medium text-[13px] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               >
                 <FileAudio size={18} />
                 {t('library.batchMp3.button', '批量转 MP3')}
@@ -95,7 +95,7 @@ export default function LibraryView({ ebook }) {
                 type="button"
                 onClick={() => setIsBatchMp3ModalOpen(true)}
                 disabled={loading}
-                className="flex items-center gap-2 px-4 py-2 rounded-lg border border-sky-100 dark:border-sky-500/20 bg-sky-50/50 dark:bg-sky-500/10 text-sky-600 dark:text-sky-400 hover:bg-sky-100 dark:hover:bg-sky-500/20 transition-all font-medium text-[13px] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                className="flex items-center gap-2 px-4 py-2 rounded-lg border border-indigo-100 dark:border-indigo-500/20 bg-indigo-50/50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 transition-all font-medium text-[13px] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               >
                 <FileAudio size={16} />
                 {t('library.batchMp3.button', '批量转 MP3')}

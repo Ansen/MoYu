@@ -34,6 +34,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
 
   // Input source states
   const [inputPath, setInputPath] = useState('');
+  const [inputPaths, setInputPaths] = useState([]);
   const [inputType, setInputType] = useState('file'); // 'file' | 'folder'
   const [recursive, setRecursive] = useState(false); // 默认关闭
   const [sources, setSources] = useState([]);
@@ -63,6 +64,12 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
   const [exportError, setExportError] = useState('');
   const cancelRequestedRef = useRef(false);
 
+  const resetExportStatus = useCallback(() => {
+    setExportResult(null);
+    setExportError('');
+    setProgress(null);
+  }, []);
+
   // Sync preferences when modal opens
   useEffect(() => {
     if (!isOpen) return;
@@ -83,10 +90,8 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
     } catch {
       // ignore localStorage errors
     }
-    setExportResult(null);
-    setExportError('');
-    setProgress(null);
-  }, [isOpen]);
+    resetExportStatus();
+  }, [isOpen, resetExportStatus]);
 
   const handleClose = useCallback(() => {
     if (isExporting) return;
@@ -104,21 +109,23 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, isExporting, handleClose]);
 
-  const performScan = useCallback(async (targetPath, targetType, isRecursive) => {
-    if (!targetPath) return;
+  const performScan = useCallback(async (targetInput, targetType, isRecursive) => {
+    const hasInput = Array.isArray(targetInput) ? targetInput.length > 0 : Boolean(targetInput);
+    if (!hasInput) return;
     setIsScanning(true);
     setScanError('');
     setEpubChapterMeta([]);
     try {
       const list = await scanBatchSources({
-        inputPath: targetPath,
+        inputPath: Array.isArray(targetInput) ? targetInput[0] : targetInput,
+        inputPaths: Array.isArray(targetInput) ? targetInput : null,
         inputType: targetType,
         recursive: isRecursive
       });
       setSources(list);
       if (list.length === 0) {
         setScanError(isEn ? 'No .txt or .epub files found in this folder.' : '该目录中未找到 .txt 或 .epub 文件');
-      } else if (targetType === 'file' && list[0]?.ext === 'epub') {
+      } else if (targetType === 'file' && list.length === 1 && list[0]?.ext === 'epub') {
         try {
           const meta = await getEpubChapterMeta(list[0].path);
           setEpubChapterMeta(meta);
@@ -138,20 +145,23 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
     if (isExporting) return;
     try {
       const selected = await open({
-        multiple: false,
+        multiple: true,
         filters: [{ name: 'TXT / EPUB', extensions: ['txt', 'epub'] }]
       });
-      if (!selected) return;
-      const filePath = String(selected);
-      setInputPath(filePath);
+      const filePaths = (Array.isArray(selected) ? selected : (selected ? [selected] : []))
+        .map((p) => String(p || '').trim())
+        .filter(Boolean);
+      if (filePaths.length === 0) return;
+
+      setInputPaths(filePaths);
+      setInputPath(filePaths[0]);
       setInputType('file');
       setRangeInput('');
-      setExportResult(null);
-      setExportError('');
+      resetExportStatus();
       if (!isCustomOutputDir || !outputDir) {
-        setOutputDir(getParentDir(filePath));
+        setOutputDir(getParentDir(filePaths[0]));
       }
-      await performScan(filePath, 'file', false);
+      await performScan(filePaths, 'file', false);
     } catch (err) {
       setScanError(err?.message || String(err));
     }
@@ -166,11 +176,11 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
       });
       if (!selected) return;
       const dirPath = String(selected);
+      setInputPaths([]);
       setInputPath(dirPath);
       setInputType('folder');
       setRangeInput('');
-      setExportResult(null);
-      setExportError('');
+      resetExportStatus();
       if (!isCustomOutputDir || !outputDir) {
         setOutputDir(dirPath);
       }
@@ -185,7 +195,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
     const next = !recursive;
     setRecursive(next);
     setRangeInput('');
-    setExportResult(null);
+    resetExportStatus();
     await performScan(inputPath, 'folder', next);
   };
 
@@ -200,7 +210,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
       if (selected) {
         setOutputDir(String(selected));
         setIsCustomOutputDir(true);
-        setExportResult(null);
+        resetExportStatus();
       }
     } catch (err) {
       setExportError(err?.message || String(err));
@@ -221,15 +231,29 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
     return { total: sources.length, txtCount, epubCount };
   }, [sources]);
 
+  const multiFileDisplay = useMemo(() => {
+    if (inputType !== 'file') return null;
+    const activePaths = sources.length > 1 ? sources.map((s) => s.path) : inputPaths;
+    if (activePaths.length <= 1) return null;
+    const parent = getParentDir(activePaths[0]);
+    const names = sources.length > 1
+      ? sources.map((s) => s.name)
+      : activePaths.map(getPathBasename);
+    return {
+      title: activePaths.join('\n'),
+      text: `${parent ? `${parent} · ` : ''}${names.join(', ')}`
+    };
+  }, [inputType, sources, inputPaths]);
+
   const rangeInfo = useMemo(() => {
-    if (inputType === 'file' && sources[0]?.ext === 'epub' && epubChapterMeta.length > 1) {
+    if (inputType === 'file' && sources.length === 1 && sources[0]?.ext === 'epub' && epubChapterMeta.length > 1) {
       return {
         mode: 'chapter',
         totalCount: epubChapterMeta.length,
         ...parseSelectionRange(rangeInput, epubChapterMeta.length)
       };
     }
-    if (inputType === 'folder' && sources.length > 1) {
+    if (sources.length > 1) {
       return {
         mode: 'file',
         totalCount: sources.length,
@@ -241,7 +265,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
 
   const previewFilenames = useMemo(() => {
     if (sources.length === 0) return [];
-    if (inputType === 'file' && sources[0]?.ext === 'epub' && epubChapterMeta.length > 0) {
+    if (inputType === 'file' && sources.length === 1 && sources[0]?.ext === 'epub' && epubChapterMeta.length > 0) {
       const targetIndices = rangeInfo && !rangeInfo.error
         ? rangeInfo.indices.slice(0, 3)
         : epubChapterMeta.slice(0, 3).map((m) => m.index);
@@ -331,6 +355,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
       setExportError(err?.message || String(err));
     } finally {
       setIsExporting(false);
+      setProgress(null);
     }
   };
 
@@ -347,7 +372,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
         {/* Modal Header */}
         <div className="shrink-0 h-12 flex items-center justify-between px-5 bg-surface-subtle border-b border-line-default">
           <div className="flex items-center gap-2 font-bold text-[15.5px] text-ink-primary">
-            <FileAudio size={17} className="text-sky-500 dark:text-sky-400" />
+            <FileAudio size={17} className="text-indigo-500 dark:text-indigo-400" />
             <span>{t('batchMp3.modal.title', '批量生成 MP3 音频')}</span>
           </div>
           <button
@@ -372,7 +397,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
           <div className="p-3.5 rounded-xl bg-surface-subtle border border-line-default space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="font-bold text-ink-primary flex items-center gap-2 text-[14px]">
-                <span className="w-1.5 h-3.5 bg-sky-500 rounded-full inline-block" />
+                <span className="w-1.5 h-3.5 bg-indigo-500 rounded-full inline-block" />
                 {t('batchMp3.source.title', '输入源 (.txt / .epub / 目录)')}
               </span>
               <div className="flex items-center gap-2">
@@ -382,7 +407,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                   disabled={isExporting}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12.5px] font-medium transition-all cursor-pointer disabled:opacity-50 ${
                     inputPath && inputType === 'file'
-                      ? 'border-sky-400 dark:border-sky-500/60 bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                      ? 'border-indigo-400 dark:border-indigo-500/60 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
                       : 'border-line-strong bg-surface-elevated text-ink-base hover:bg-surface-hover'
                   }`}
                 >
@@ -395,7 +420,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                   disabled={isExporting}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12.5px] font-medium transition-all cursor-pointer disabled:opacity-50 ${
                     inputPath && inputType === 'folder'
-                      ? 'border-sky-400 dark:border-sky-500/60 bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                      ? 'border-indigo-400 dark:border-indigo-500/60 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
                       : 'border-line-strong bg-surface-elevated text-ink-base hover:bg-surface-hover'
                   }`}
                 >
@@ -412,19 +437,22 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                     {inputType === 'folder' ? (
                       <Folder size={15} className="text-amber-500 shrink-0" />
                     ) : (
-                      <FileText size={15} className="text-sky-500 shrink-0" />
+                      <FileText size={15} className="text-indigo-500 shrink-0" />
                     )}
-                    <span className="font-mono text-[12px] text-ink-base truncate select-text" title={inputPath}>
-                      {inputPath}
+                    <span
+                      className="font-mono text-[12px] text-ink-base truncate select-text"
+                      title={multiFileDisplay ? multiFileDisplay.title : inputPath}
+                    >
+                      {multiFileDisplay ? multiFileDisplay.text : inputPath}
                     </span>
                   </div>
                   {isScanning ? (
-                    <span className="inline-flex items-center gap-1 text-[11.5px] text-sky-600 dark:text-sky-400 shrink-0">
+                    <span className="inline-flex items-center gap-1 text-[11.5px] text-indigo-600 dark:text-indigo-400 shrink-0">
                       <Loader2 size={12} className="animate-spin" />
                       {isEn ? 'Scanning...' : '扫描中...'}
                     </span>
                   ) : sourceStats.total > 0 ? (
-                    <span className="px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/60 border border-sky-200/80 dark:border-sky-800/50 text-sky-700 dark:text-sky-300 text-[11.5px] font-medium shrink-0">
+                    <span className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/50 text-indigo-700 dark:text-indigo-300 text-[11.5px] font-medium shrink-0">
                       {isEn
                         ? `${sourceStats.total} file(s) (${sourceStats.txtCount} TXT, ${sourceStats.epubCount} EPUB)`
                         : `共 ${sourceStats.total} 个文件 (${sourceStats.txtCount} TXT, ${sourceStats.epubCount} EPUB)`}
@@ -450,7 +478,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                       disabled={isExporting || isScanning}
                       onClick={handleToggleRecursive}
                       className={`h-5 w-9 shrink-0 rounded-full transition-colors relative cursor-pointer disabled:opacity-50 ${
-                        recursive ? 'bg-sky-600 dark:bg-sky-500' : 'bg-surface-active'
+                        recursive ? 'bg-indigo-600 dark:bg-indigo-500' : 'bg-surface-active'
                       }`}
                     >
                       <span
@@ -486,13 +514,13 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                           value={rangeInput}
                           onChange={(e) => {
                             setRangeInput(e.target.value);
-                            setExportResult(null);
+                            resetExportStatus();
                           }}
                           placeholder={t('batchMp3.range.placeholder', '留空导出全部，如 1-10, 15')}
                           className={`w-48 sm:w-52 h-7 px-2.5 text-[12px] font-mono rounded-md bg-surface-input border focus:outline-hidden text-ink-primary placeholder-ink-muted ${
                             rangeInfo.error
                               ? 'border-rose-400 dark:border-rose-500/70 focus:border-rose-500'
-                              : 'border-line-strong focus:border-sky-500'
+                              : 'border-line-strong focus:border-indigo-500'
                           }`}
                         />
                         {rangeInput.trim() && (
@@ -501,7 +529,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                             disabled={isExporting}
                             onClick={() => {
                               setRangeInput('');
-                              setExportResult(null);
+                              resetExportStatus();
                             }}
                             className="h-7 px-2 rounded-md border border-line-strong bg-surface-input text-[11.5px] text-ink-base hover:bg-surface-hover cursor-pointer transition-colors shrink-0"
                           >
@@ -521,7 +549,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
               </div>
             ) : (
               <div className="px-3 py-3 rounded-lg border border-dashed border-line-strong text-center text-[12.5px] text-ink-muted">
-                {t('batchMp3.source.empty', '请选择单个 .txt / .epub 文件，或包含它们的目录')}
+                {t('batchMp3.source.empty', '请选择 .txt / .epub 文件（支持多选），或包含它们的目录')}
               </div>
             )}
 
@@ -653,7 +681,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                       onClick={() => setBitrateKbps(kbps)}
                       className={`px-2 py-0.5 rounded-md text-[11.5px] font-mono transition-all cursor-pointer disabled:opacity-50 ${
                         bitrateKbps === kbps
-                          ? 'bg-surface-elevated text-sky-600 dark:text-sky-300 font-semibold shadow-2xs'
+                          ? 'bg-surface-elevated text-indigo-600 dark:text-indigo-300 font-semibold shadow-2xs'
                           : 'text-ink-secondary hover:text-ink-primary'
                       }`}
                     >
@@ -711,7 +739,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                     disabled={isExporting}
                     checked={includeLrc}
                     onChange={(e) => setIncludeLrc(e.target.checked)}
-                    className="w-4 h-4 rounded accent-sky-600 cursor-pointer"
+                    className="w-4 h-4 rounded accent-indigo-600 cursor-pointer"
                   />
                   <span className="text-[12.5px] font-medium text-ink-base">
                     {t('batchMp3.params.includeLrc', '同步生成同名 .lrc 歌词文件')}
@@ -724,13 +752,13 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
           {/* 3. Output Folder & Filename Preview */}
           <div className="p-3.5 rounded-xl bg-surface-subtle border border-line-default space-y-2.5">
             <span className="font-bold text-ink-primary flex items-center gap-2 text-[14px]">
-              <span className="w-1.5 h-3.5 bg-emerald-500 rounded-full inline-block" />
+              <span className="w-1.5 h-3.5 bg-indigo-500 rounded-full inline-block" />
               {t('batchMp3.output.title', '输出目录与命名预览')}
             </span>
 
             <div className="flex items-center gap-2">
               <div className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-surface-elevated border border-line-strong flex items-center gap-2">
-                <FolderOutput size={14} className="text-emerald-500 shrink-0" />
+                <FolderOutput size={14} className="text-indigo-500 shrink-0" />
                 <span className={`font-mono text-[12px] truncate select-text ${outputDir ? 'text-ink-primary' : 'text-ink-muted'}`} title={outputDir}>
                   {outputDir || t('batchMp3.output.placeholder', '默认与输入同级目录，或点击右侧选择...')}
                 </span>
@@ -765,7 +793,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
           {isExporting && (
             <div className="absolute inset-0 z-20 bg-surface-app/75 backdrop-blur-[2px] flex items-center justify-center p-6 animate-in fade-in duration-150">
               <div className="max-w-sm w-full p-5 rounded-2xl bg-surface-popover/95 border border-line-strong shadow-xl flex flex-col items-center text-center gap-3">
-                <div className="w-11 h-11 rounded-full bg-sky-50 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-500/30 flex items-center justify-center text-sky-600 dark:text-sky-400 relative">
+                <div className="w-11 h-11 rounded-full bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 relative">
                   <Loader2 size={22} className="animate-spin" />
                   <Lock size={11} className="absolute -bottom-0.5 -right-0.5 bg-surface-popover rounded-full p-0.5 text-ink-secondary" />
                 </div>
@@ -777,8 +805,8 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                     {t('batchMp3.exporting.lockedDesc', '导出过程中已锁定参数设置，如需修改请先点击下方「停止导出」')}
                   </p>
                 </div>
-                <div className="w-full pt-1 flex items-center justify-center gap-2 text-[12px] font-mono text-sky-700 dark:text-sky-300">
-                  <span className="px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 border border-sky-200/80 dark:border-sky-800/50">
+                <div className="w-full pt-1 flex items-center justify-center gap-2 text-[12px] font-mono text-indigo-700 dark:text-indigo-300">
+                  <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/50">
                     {wpm} WPM · {freq} Hz · {bitrateKbps}k
                   </span>
                 </div>
@@ -788,22 +816,22 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
         </div>
 
         {/* Docked Progress & Result Area (Always visible above footer, never hidden by scroll) */}
-        {((isExporting || progress) && !exportResult || exportError || exportResult) && (
+        {(isExporting || exportError || exportResult) && (
           <div className="shrink-0 px-4 py-3 border-t border-line-default bg-surface-subtle space-y-2">
-            {(isExporting || progress) && !exportResult && (
-              <div className="p-3 rounded-xl bg-sky-50/80 dark:bg-sky-950/35 border border-sky-200/80 dark:border-sky-800/50 space-y-1.5">
+            {isExporting && !exportResult && (
+              <div className="p-3 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/35 border border-indigo-200/80 dark:border-indigo-800/50 space-y-1.5">
                 <div className="flex items-center justify-between text-[12.5px]">
-                  <span className="flex items-center gap-1.5 font-medium text-sky-700 dark:text-sky-300 truncate min-w-0">
+                  <span className="flex items-center gap-1.5 font-medium text-indigo-700 dark:text-indigo-300 truncate min-w-0">
                     {isExporting && <Loader2 size={13} className="animate-spin shrink-0" />}
                     <span className="truncate">{progress?.currentItem || (isEn ? 'Preparing...' : '准备中...')}</span>
                   </span>
-                  <span className="font-mono font-bold text-sky-700 dark:text-sky-300 shrink-0 ml-2">
+                  <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 shrink-0 ml-2">
                     {progress?.percent ?? 0}%
                   </span>
                 </div>
-                <div className="w-full h-2 rounded-full bg-sky-200/70 dark:bg-sky-900/50 overflow-hidden">
+                <div className="w-full h-2 rounded-full bg-indigo-200/70 dark:bg-indigo-900/50 overflow-hidden">
                   <div
-                    className="h-full bg-sky-600 dark:bg-sky-400 transition-all duration-150"
+                    className="h-full bg-indigo-600 dark:bg-indigo-400 transition-all duration-150"
                     style={{ width: `${Math.min(100, progress?.percent ?? 0)}%` }}
                   />
                 </div>
@@ -910,7 +938,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                 className={`px-5 py-2 rounded-xl text-[13.5px] font-medium flex items-center gap-1.5 shadow-xs transition-all ${
                   sources.length === 0 || isScanning || Boolean(rangeInfo?.error) || (rangeInfo && rangeInfo.indices.length === 0)
                     ? 'bg-surface-muted text-ink-muted cursor-not-allowed'
-                    : 'bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-600 text-white cursor-pointer hover:shadow-md'
+                    : 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white cursor-pointer hover:shadow-md'
                 }`}
               >
                 <FileAudio size={15} />

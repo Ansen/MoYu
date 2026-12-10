@@ -26,28 +26,49 @@ function compareNatural(a, b) {
 }
 
 /**
- * 扫描给定文件或目录，收集待转换的 .txt / .epub 源文件列表
+ * 扫描给定文件（支持多选）或目录，收集待转换的 .txt / .epub 源文件列表
  * @param {object} params
- * @param {string} params.inputPath
+ * @param {string|string[]} [params.inputPath]
+ * @param {string[]|null} [params.inputPaths]
  * @param {'file'|'folder'} params.inputType
  * @param {boolean} params.recursive
  * @returns {Promise<Array<{ path: string, name: string, ext: 'txt'|'epub', relativeDirs: string[] }>>}
  */
-export async function scanBatchSources({ inputPath, inputType = 'file', recursive = false }) {
-  if (!inputPath) return [];
-
+export async function scanBatchSources({ inputPath, inputPaths = null, inputType = 'file', recursive = false }) {
   if (inputType === 'file') {
-    const name = getPathBasename(inputPath);
-    if (!isSupportedSourceName(name)) {
-      throw new Error('仅支持 .txt 或 .epub 文件');
+    const rawPaths = Array.isArray(inputPaths) && inputPaths.length > 0
+      ? inputPaths
+      : (Array.isArray(inputPath) ? inputPath : (inputPath ? [inputPath] : []));
+    const uniquePaths = [];
+    const seen = new Set();
+    for (const p of rawPaths) {
+      const normalized = String(p || '').trim();
+      if (!normalized || seen.has(normalized)) continue;
+      seen.add(normalized);
+      uniquePaths.push(normalized);
     }
-    return [{
-      path: inputPath,
-      name,
-      ext: getSourceExt(name),
-      relativeDirs: []
-    }];
+    if (uniquePaths.length === 0) return [];
+
+    const collected = uniquePaths.map((filePath) => {
+      const name = getPathBasename(filePath);
+      if (!isSupportedSourceName(name)) {
+        throw new Error('仅支持 .txt 或 .epub 文件');
+      }
+      return {
+        path: filePath,
+        name,
+        ext: getSourceExt(name),
+        relativeDirs: []
+      };
+    });
+
+    if (collected.length > 1) {
+      collected.sort((a, b) => compareNatural(a.name, b.name));
+    }
+    return collected;
   }
+
+  if (!inputPath) return [];
 
   const collected = [];
 
