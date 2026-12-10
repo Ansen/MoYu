@@ -5,6 +5,7 @@ import Sidebar from './components/layout/Sidebar';
 import HomeView from './views/Home';
 import { useEbook } from './hooks/useEbook';
 import { useI18n } from './i18n';
+import { useTheme } from './theme';
 
 const loadTranslatorView = () => import('./views/Translator');
 const loadLibraryView = () => import('./views/Library');
@@ -14,14 +15,6 @@ const LibraryView = lazy(loadLibraryView);
 const SettingsModal = lazy(() => import('./components/SettingsModal'));
 const HelpModal = lazy(() => import('./components/HelpModal'));
 const AboutModal = lazy(() => import('./components/AboutModal'));
-
-function getInitialTheme() {
-  try {
-    return localStorage.getItem('theme') || 'system';
-  } catch {
-    return 'system';
-  }
-}
 
 function getInitialView() {
   try {
@@ -38,23 +31,16 @@ function getInitialView() {
   return 'home';
 }
 
-function resolveIsDark(targetTheme) {
-  if (targetTheme === 'system') {
-    return typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
-  }
-  return targetTheme === 'dark';
-}
-
 function App() {
   const [currentView, setView] = useState(getInitialView);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
-  const [theme, setTheme] = useState(getInitialTheme);
   const [updateInfo, setUpdateInfo] = useState(null);
   const [updateInstallState, setUpdateInstallState] = useState('idle'); // idle, installing, error
   const [updateProgress, setUpdateProgress] = useState(null);
   const { t } = useI18n();
+  const { isDark } = useTheme();
 
   // Lift ebook state up to share between Home and Library
   const ebook = useEbook();
@@ -108,24 +94,8 @@ function App() {
   }, [currentView]);
 
   const mainRef = useRef(null);
-  const themeRef = useRef(theme);
-  themeRef.current = theme;
-
-  // Apply theme to document root element
-  const applyDocumentTheme = (targetTheme) => {
-    const root = window.document.documentElement;
-    const isDark = resolveIsDark(targetTheme);
-
-    if (isDark) {
-      root.classList.remove('light');
-      root.classList.add('dark');
-      root.style.backgroundColor = '#1e1e1e';
-    } else {
-      root.classList.remove('dark');
-      root.classList.add('light');
-      root.style.backgroundColor = '#ffffff';
-    }
-  };
+  const isDarkRef = useRef(isDark);
+  isDarkRef.current = isDark;
 
   // 首帧挂载后立即通过 DWM Cloak 唤醒 WebView2 GPU 合成首帧，确认绘制完成即瞬时揭开
   useEffect(() => {
@@ -209,9 +179,8 @@ function App() {
       // 强制同步刷新一次布局，确保首帧样式已计算
       void document.documentElement.offsetHeight;
 
-      const isDark = resolveIsDark(themeRef.current);
       try {
-        await invoke('show_main_window', { isDark });
+        await invoke('show_main_window', { isDark: isDarkRef.current });
         if (cancelled) return;
         try {
           await Promise.race([
@@ -254,35 +223,6 @@ function App() {
     };
   }, []);
 
-  // 1. Sync theme changes to DOM and persistence
-  useEffect(() => {
-    applyDocumentTheme(theme);
-
-    if (theme !== 'system') {
-      localStorage.setItem('theme', theme);
-    } else {
-      localStorage.removeItem('theme');
-    }
-  }, [theme]);
-
-  // 2. Listen for OS theme changes (only active when current setting is 'system')
-  useEffect(() => {
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleSystemThemeChange = () => {
-      if (themeRef.current === 'system') {
-        applyDocumentTheme('system');
-      }
-    };
-
-    if (mediaQuery.addEventListener) {
-      mediaQuery.addEventListener('change', handleSystemThemeChange);
-      return () => mediaQuery.removeEventListener('change', handleSystemThemeChange);
-    } else {
-      mediaQuery.addListener(handleSystemThemeChange);
-      return () => mediaQuery.removeListener(handleSystemThemeChange);
-    }
-  }, []);
-
   // Disable default document scrolling to make it feel like an app
   useEffect(() => {
     document.body.style.overflow = 'hidden';
@@ -292,10 +232,8 @@ function App() {
   }, []);
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-white dark:bg-[#1e1e1e] transition-colors select-none text-slate-800 dark:text-slate-200">
+    <div className="flex flex-col h-screen w-screen overflow-hidden bg-surface-app transition-colors select-none text-ink-base">
       <Titlebar 
-        theme={theme} 
-        setTheme={setTheme} 
         openSettings={() => setSettingsOpen(true)}
         openHelp={() => setIsHelpModalOpen(true)}
         openAbout={() => setIsAboutOpen(true)}
@@ -305,7 +243,7 @@ function App() {
       <div className="flex flex-1 min-h-0">
         <Sidebar currentView={currentView} setView={setView} openAbout={() => setIsAboutOpen(true)} />
         
-        <main ref={mainRef} className="flex-1 relative overflow-hidden bg-white dark:bg-[#1e1e1e]">
+        <main ref={mainRef} className="flex-1 relative overflow-hidden bg-surface-app">
           {currentView === 'home' && (
             <HomeView 
               setView={setView} 
@@ -349,7 +287,7 @@ function App() {
       
       {/* Unified Bottom-Right Update Banner */}
       {updateInfo && (
-        <div className="fixed bottom-6 right-6 z-[10000] bg-white dark:bg-[#252525] shadow-2xl rounded-2xl border border-indigo-100 dark:border-indigo-900/50 p-4 animate-in slide-in-from-bottom-5 fade-in duration-300 w-84 max-w-[90vw]">
+        <div className="fixed bottom-6 right-6 z-[10000] bg-surface-card shadow-2xl rounded-2xl border border-indigo-100 dark:border-indigo-900/50 p-4 animate-in slide-in-from-bottom-5 fade-in duration-300 w-84 max-w-[90vw]">
           <div className="flex justify-between items-start mb-2">
             <h3 className="font-bold text-indigo-600 dark:text-indigo-400 text-sm flex items-center gap-2">
               <span className="relative flex h-2 w-2">
@@ -366,7 +304,7 @@ function App() {
                   setUpdateInstallState('idle');
                   setUpdateProgress(null);
                 }}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 cursor-pointer"
+                className="text-ink-muted hover:text-ink-primary p-1 cursor-pointer"
               >
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
               </button>
@@ -375,7 +313,7 @@ function App() {
           
           {/* Release Notes Preview */}
           {(updateInfo.body || updateInfo.notes) && (
-            <div className="my-2 p-2.5 bg-slate-50 dark:bg-[#1a1a1a] rounded-lg border border-slate-100 dark:border-[#333333] max-h-36 overflow-y-auto custom-scrollbar text-[12px] text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
+            <div className="my-2 p-2.5 bg-surface-subtle rounded-lg border border-line-subtle max-h-36 overflow-y-auto custom-scrollbar text-[12px] text-ink-secondary whitespace-pre-wrap leading-relaxed">
               {updateInfo.body || updateInfo.notes}
             </div>
           )}

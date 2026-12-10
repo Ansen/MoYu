@@ -10,7 +10,7 @@ export default function FeatureCard({ icon: Icon, title, desc, onClick, colorCla
   return (
     <div 
       onClick={onClick}
-      className="group relative bg-white dark:bg-[#252526] rounded-xl border border-slate-200 dark:border-[#333333] p-8 hover:shadow-xl hover:-translate-y-1 transition-all cursor-pointer overflow-hidden"
+      className="group relative bg-surface-card rounded-xl border border-line-default p-8 hover:shadow-xl hover:-translate-y-1 transition-all cursor-pointer overflow-hidden"
     >
       <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:opacity-10 transition-opacity pointer-events-none">
         <Icon size={120} />
@@ -21,8 +21,8 @@ export default function FeatureCard({ icon: Icon, title, desc, onClick, colorCla
       }`}>
         <Icon size={28} className={!isIndigo ? "ml-1" : ""} />
       </div>
-      <h2 className="text-xl font-bold mb-3">{title}</h2>
-      <p className="text-slate-500 dark:text-slate-400 text-sm leading-relaxed mb-6">
+      <h2 className="text-xl font-bold text-ink-primary mb-3">{title}</h2>
+      <p className="text-ink-secondary text-sm leading-relaxed mb-6">
         {desc}
       </p>
       <div className={`flex items-center font-medium text-sm gap-1 group-hover:gap-2 transition-all ${

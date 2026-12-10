@@ -481,12 +481,12 @@ export default function GeneratorModal({ isOpen, onClose, onGenerate }) {
   };
 
   return (
-    <div className="fixed top-8 inset-x-0 bottom-0 bg-black/40 dark:bg-black/70 z-[100] flex items-center justify-center p-4 sm:p-6 backdrop-blur-xs select-none animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-[#1e1e1e] border border-slate-300 dark:border-[#333333] rounded-2xl shadow-2xl w-[600px] max-w-[94vw] h-[640px] max-h-full overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
+    <div className="fixed top-8 inset-x-0 bottom-0 bg-backdrop z-[100] flex items-center justify-center p-4 sm:p-6 backdrop-blur-xs select-none animate-in fade-in duration-200">
+      <div className="bg-surface-card border border-line-strong rounded-2xl shadow-2xl w-[600px] max-w-[94vw] h-[640px] max-h-full overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
         
         {/* Modal Header */}
-        <div className="shrink-0 h-12 flex items-center justify-between px-5 bg-slate-50 dark:bg-[#252526] border-b border-slate-200 dark:border-[#333333]">
-          <div className="flex items-center gap-2 font-bold text-[16px] text-slate-800 dark:text-[#dddddd]">
+        <div className="shrink-0 h-12 flex items-center justify-between px-5 bg-surface-subtle border-b border-line-default">
+          <div className="flex items-center gap-2 font-bold text-[16px] text-ink-primary">
             {generatedDataset ? (
               <>
                 <CheckCircle2 size={16} className="text-emerald-500" />
@@ -501,7 +501,7 @@ export default function GeneratorModal({ isOpen, onClose, onGenerate }) {
           </div>
           <button 
             onClick={handleClose} 
-            className="p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-[#ffffff] hover:bg-slate-200/50 dark:hover:bg-[#333333] transition-colors cursor-pointer"
+            className="p-1 rounded-md text-ink-muted hover:text-ink-primary hover:bg-surface-hover transition-colors cursor-pointer"
           >
             <X size={17} />
           </button>
@@ -527,7 +527,7 @@ export default function GeneratorModal({ isOpen, onClose, onGenerate }) {
           />
         ) : (
           <>
-            <div className="flex-1 p-6 space-y-5 text-[15px] text-slate-700 dark:text-[#cccccc] overflow-y-auto custom-scrollbar">
+            <div className="flex-1 p-6 space-y-5 text-[15px] text-ink-base overflow-y-auto custom-scrollbar">
               <ModeSelector presetMode={presetMode} onSelectMode={handleSelectPresetMode} />
               <GroupLengthSelector
                 presetMode={presetMode}

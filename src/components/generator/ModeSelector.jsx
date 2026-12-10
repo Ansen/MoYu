@@ -34,7 +34,7 @@ export default function ModeSelector({ presetMode, onSelectMode }) {
 
   return (
     <div className="space-y-2">
-      <label className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+      <label className="font-bold text-ink-primary flex items-center gap-2">
         <span className="w-1.5 h-3.5 bg-orange-500 rounded-full inline-block"></span>
         {t('generator.mode.type')}
       </label>
@@ -49,7 +49,7 @@ export default function ModeSelector({ presetMode, onSelectMode }) {
               className={`h-[80px] px-3.5 rounded-xl border flex flex-col justify-center gap-1 transition-all cursor-pointer ${
                 isSelected
                   ? 'border-orange-400 dark:border-orange-500/60 bg-orange-50/70 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400 font-semibold shadow-xs'
-                  : 'border-slate-200 dark:border-[#333333] hover:bg-slate-50 dark:hover:bg-[#252525] text-slate-600 dark:text-slate-400'
+                  : 'border-line-default hover:bg-surface-hover text-ink-secondary'
               }`}
             >
               <div className="flex items-center justify-between w-full">
@@ -59,7 +59,7 @@ export default function ModeSelector({ presetMode, onSelectMode }) {
                 </div>
                 {isSelected && <Check size={14} className="stroke-[2.5] shrink-0" />}
               </div>
-              <span className="text-[15px] text-slate-400 dark:text-slate-500 font-mono text-left">{m.sub}</span>
+              <span className="text-[15px] text-ink-muted font-mono text-left">{m.sub}</span>
             </button>
           );
         })}

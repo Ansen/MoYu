@@ -19,7 +19,7 @@ export default function ExportProgressBanner({ exportProgress, exportType }) {
         </span>
         <span className="font-mono text-indigo-600 dark:text-indigo-400 font-bold shrink-0">{exportProgress.percent}%</span>
       </div>
-      <div className="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+      <div className="w-full h-2 bg-surface-muted rounded-full overflow-hidden">
         <div 
           className={`h-full rounded-full transition-all duration-150 ease-out shadow-xs ${
             isPdf 

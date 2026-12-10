@@ -58,20 +58,20 @@ export default function TrainingResultModal({ isOpen, onClose, onRetry, onOpenHi
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-[#1c1c1c] border border-slate-200 dark:border-[#333333] w-full max-w-xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-backdrop backdrop-blur-xs animate-in fade-in duration-200">
+      <div className="bg-surface-card border border-line-default w-full max-w-xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-slate-200 dark:border-[#2a2a2a] flex items-center justify-between">
+        <div className="px-6 py-4 border-b border-line-default flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Award className="text-indigo-500" size={22} />
-            <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">
+            <h2 className="text-lg font-bold text-ink-primary">
               {t('training.result.title', '跟发训练成绩复盘报告')}
             </h2>
           </div>
           <button 
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#282828] transition-colors"
+            className="p-1.5 rounded-lg text-ink-muted hover:text-ink-primary hover:bg-surface-hover transition-colors"
           >
             <X size={18} />
           </button>
@@ -81,14 +81,14 @@ export default function TrainingResultModal({ isOpen, onClose, onRetry, onOpenHi
         <div className="p-6 overflow-y-auto custom-scrollbar space-y-6">
           
           {/* Top Score Banner */}
-          <div className="flex items-center justify-between p-5 rounded-xl bg-slate-50 dark:bg-[#141414] border border-slate-200/80 dark:border-[#262626]">
+          <div className="flex items-center justify-between p-5 rounded-xl bg-surface-subtle border border-line-default">
             <div>
-              <span className="text-xs uppercase tracking-wider text-slate-400 font-semibold">{t('training.result.overallScore', '综合发报评分')}</span>
+              <span className="text-xs uppercase tracking-wider text-ink-muted font-semibold">{t('training.result.overallScore', '综合发报评分')}</span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-4xl font-extrabold text-slate-900 dark:text-white font-mono">{overallScore}</span>
-                <span className="text-sm text-slate-400">{t('training.result.scoreUnit', '/ 100 分')}</span>
+                <span className="text-4xl font-extrabold text-ink-primary font-mono">{overallScore}</span>
+                <span className="text-sm text-ink-muted">{t('training.result.scoreUnit', '/ 100 分')}</span>
               </div>
-              <p className="text-xs text-slate-500 mt-1">{t('training.result.speedInfo', { wpm, unitMs }, `速度: ${wpm} WPM · 标准单基准: ${unitMs}ms`)}</p>
+              <p className="text-xs text-ink-secondary mt-1">{t('training.result.speedInfo', { wpm, unitMs }, `速度: ${wpm} WPM · 标准单基准: ${unitMs}ms`)}</p>
             </div>
             <div className={`w-16 h-16 rounded-2xl border-2 flex items-center justify-center font-black text-3xl font-mono shadow-inner ${gradeColors[grade] || gradeColors.B}`}>
               {grade}
@@ -97,51 +97,51 @@ export default function TrainingResultModal({ isOpen, onClose, onRetry, onOpenHi
 
           {/* Three Core Indicator Cards */}
           <div className="grid grid-cols-3 gap-3">
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#181818] border border-slate-200 dark:border-[#282828] text-center">
-              <span className="text-xs text-slate-400 font-medium flex items-center justify-center gap-1">
+            <div className="p-3.5 rounded-xl bg-surface-subtle border border-line-default text-center">
+              <span className="text-xs text-ink-muted font-medium flex items-center justify-center gap-1">
                 <Activity size={12} className="text-indigo-500" /> {t('training.result.dotDashRatio', '点划比例')}
               </span>
-              <div className="mt-1.5 font-mono text-xl font-bold text-slate-800 dark:text-slate-200">
+              <div className="mt-1.5 font-mono text-xl font-bold text-ink-primary">
                 1 : {dotDashRatio}
               </div>
-              <span className="text-[11px] text-slate-400">{t('training.result.standardRatio', '标准 1:3.0')}</span>
+              <span className="text-[11px] text-ink-muted">{t('training.result.standardRatio', '标准 1:3.0')}</span>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#181818] border border-slate-200 dark:border-[#282828] text-center">
-              <span className="text-xs text-slate-400 font-medium flex items-center justify-center gap-1">
+            <div className="p-3.5 rounded-xl bg-surface-subtle border border-line-default text-center">
+              <span className="text-xs text-ink-muted font-medium flex items-center justify-center gap-1">
                 <Zap size={12} className="text-amber-500" /> {t('training.result.timingConsistency', '节奏稳定性')}
               </span>
-              <div className="mt-1.5 font-mono text-xl font-bold text-slate-800 dark:text-slate-200">
+              <div className="mt-1.5 font-mono text-xl font-bold text-ink-primary">
                 {timingConsistency}%
               </div>
-              <span className="text-[11px] text-slate-400">{t('training.result.timingConsistencyDesc', '离散度评估')}</span>
+              <span className="text-[11px] text-ink-muted">{t('training.result.timingConsistencyDesc', '离散度评估')}</span>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#181818] border border-slate-200 dark:border-[#282828] text-center">
-              <span className="text-xs text-slate-400 font-medium flex items-center justify-center gap-1">
+            <div className="p-3.5 rounded-xl bg-surface-subtle border border-line-default text-center">
+              <span className="text-xs text-ink-muted font-medium flex items-center justify-center gap-1">
                 <BarChart2 size={12} className="text-emerald-500" /> {t('training.result.accuracyRate', '点划识别率')}
               </span>
               <div className="mt-1.5 font-mono text-xl font-bold text-emerald-600 dark:text-emerald-400">
                 {result?.accuracyRate !== undefined ? `${result.accuracyRate}%` : `${completionRate}%`}
               </div>
-              <span className="text-[11px] text-slate-400">{t('training.result.pulsesMatched', { matched: result?.matchedCount !== undefined ? result.matchedCount : totalUserPulses, total: totalTargetPulses }, `命中 ${result?.matchedCount !== undefined ? result.matchedCount : totalUserPulses} / ${totalTargetPulses} 脉冲`)}</span>
+              <span className="text-[11px] text-ink-muted">{t('training.result.pulsesMatched', { matched: result?.matchedCount !== undefined ? result.matchedCount : totalUserPulses, total: totalTargetPulses }, `命中 ${result?.matchedCount !== undefined ? result.matchedCount : totalUserPulses} / ${totalTargetPulses} 脉冲`)}</span>
             </div>
           </div>
 
           {/* Detailed Timing Table */}
           <div className="space-y-2">
-            <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('training.result.breakdown', '分项时序偏差详细分析')}</h4>
-            <div className="rounded-xl border border-slate-200 dark:border-[#282828] overflow-hidden text-xs">
+            <h4 className="text-xs font-bold text-ink-secondary uppercase tracking-wider">{t('training.result.breakdown', '分项时序偏差详细分析')}</h4>
+            <div className="rounded-xl border border-line-default overflow-hidden text-xs">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-slate-100/80 dark:bg-[#202020] text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-[#282828]">
+                  <tr className="bg-surface-muted/60 text-ink-secondary border-b border-line-default">
                     <th className="p-2.5 font-medium">{t('training.result.metric', '测量指标')}</th>
                     <th className="p-2.5 font-medium">{t('training.result.standardLength', '标准长度')}</th>
                     <th className="p-2.5 font-medium">{t('training.result.actualAverage', '实际平均')}</th>
                     <th className="p-2.5 font-medium text-right">{t('training.result.deviation', '偏差')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-[#282828] font-mono text-slate-700 dark:text-slate-300">
+                <tbody className="divide-y divide-line-default font-mono text-ink-base">
                   <tr>
                     <td className="p-2.5 font-sans">{t('training.result.dot', '点 (DOT)')}</td>
                     <td className="p-2.5">{unitMs} ms</td>
@@ -220,7 +220,7 @@ export default function TrainingResultModal({ isOpen, onClose, onRetry, onOpenHi
               <Lightbulb size={14} className="text-amber-500" />
               <span>{t('training.result.diagnostics', '教练诊断建议：')}</span>
             </div>
-            <ul className="list-disc list-inside space-y-1 text-slate-600 dark:text-slate-300 leading-relaxed pl-0.5">
+            <ul className="list-disc list-inside space-y-1 text-ink-base leading-relaxed pl-0.5">
               {diagnosticTips.map((tip, idx) => (
                 <li key={idx} className="marker:text-indigo-400">{tip}</li>
               ))}
@@ -230,14 +230,14 @@ export default function TrainingResultModal({ isOpen, onClose, onRetry, onOpenHi
         </div>
 
         {/* Modal Footer */}
-        <div className="px-6 py-4 border-t border-slate-200 dark:border-[#2a2a2a] bg-slate-50 dark:bg-[#161616] flex items-center justify-between gap-3">
+        <div className="px-6 py-4 border-t border-line-default bg-surface-subtle flex items-center justify-between gap-3">
           {onOpenHistory ? (
             <button
               onClick={() => {
                 onClose?.();
                 onOpenHistory();
               }}
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-[#222222] hover:bg-slate-200 dark:hover:bg-[#2b2b2b] text-indigo-600 dark:text-indigo-400 border border-slate-200 dark:border-[#333333] transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-surface-elevated hover:bg-surface-hover text-indigo-600 dark:text-indigo-400 border border-line-default transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <TrendingUp size={14} /> {t('training.result.viewHistory', '训练档案与热力图')}
             </button>
@@ -245,7 +245,7 @@ export default function TrainingResultModal({ isOpen, onClose, onRetry, onOpenHi
           <div className="flex items-center gap-3">
           <button
             onClick={onRetry}
-            className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-[#262626] hover:bg-slate-300 dark:hover:bg-[#303030] text-slate-700 dark:text-slate-200 transition-colors flex items-center gap-1.5 active:scale-95 cursor-pointer"
+            className="px-4 py-2 rounded-xl text-xs font-semibold bg-surface-muted hover:bg-surface-active text-ink-primary transition-colors flex items-center gap-1.5 active:scale-95 cursor-pointer"
           >
             <RotateCcw size={14} /> {t('training.result.retry', '再练一次')}
           </button>

@@ -18,15 +18,15 @@ export default function HomeView({ setView, recentFiles, openFileProgrammaticall
   const greeting = t(resolveGreetingKey());
 
   return (
-    <div className="h-full overflow-y-auto bg-slate-50 dark:bg-[#1a1a1a] p-8 md:p-12 custom-scrollbar select-none text-slate-800 dark:text-slate-200">
+    <div className="h-full overflow-y-auto bg-surface-subtle p-8 md:p-12 custom-scrollbar select-none text-ink-base">
       <div className="w-full space-y-12">
         
         {/* Header */}
         <div className="space-y-3">
-          <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-ink-primary">
             {greeting}, {t('home.welcome')}
           </h1>
-          <p className="text-slate-500 dark:text-slate-400 text-lg">
+          <p className="text-ink-secondary text-lg">
             {t('home.subtitle')}
           </p>
         </div>
@@ -52,7 +52,7 @@ export default function HomeView({ setView, recentFiles, openFileProgrammaticall
         {/* Recent Files */}
         {recentFiles && recentFiles.length > 0 && (
           <div className="pt-6">
-            <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-6">{t('home.recent')}</h3>
+            <h3 className="text-sm font-bold text-ink-muted uppercase tracking-wider mb-6">{t('home.recent')}</h3>
             <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
               {recentFiles.slice(0, 6).map((item, idx) => (
                 <RecentFileItem

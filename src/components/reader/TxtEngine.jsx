@@ -364,42 +364,42 @@ const TxtEngine = forwardRef(({ bookData, fontSize = 20, fontFamily = 'Cascadia 
       {isGridView ? (
         /* 100% 纯净 10 列表格电报稿纸排版：紧凑字距、自然列宽、无大片空白浪费、行距与文本模式严格一致 */
         <table 
-          className="border-collapse select-text font-mono border border-slate-200 dark:border-[#2e2e2e] shadow-2xs rounded-lg overflow-hidden"
+          className="border-collapse select-text font-mono border border-line-default shadow-2xs rounded-lg overflow-hidden"
         >
           <thead>
-            <tr data-skip-speech="true" className="text-[11.5px] text-slate-400 dark:text-[#888888] select-none bg-slate-50/90 dark:bg-[#1a1a1a] border-b border-slate-200 dark:border-[#2e2e2e]">
+            <tr data-skip-speech="true" className="text-[11.5px] text-ink-muted select-none bg-surface-subtle border-b border-line-default">
               {/* Left Line Number Gutter */}
-              <th className="py-1 px-1.5 text-center font-medium select-none border-r border-slate-200 dark:border-[#2e2e2e] min-w-[28px]">
+              <th className="py-1 px-1.5 text-center font-medium select-none border-r border-line-default min-w-[28px]">
                 #
               </th>
               {/* 10 Column Headers: 1 space width spacing */}
               {Array.from({ length: 10 }).map((_, colIdx) => (
                 <th 
                   key={colIdx} 
-                  className="py-1 px-1 text-center font-medium tracking-wider select-none border-r last:border-r-0 border-slate-200/60 dark:border-[#262626]"
+                  className="py-1 px-1 text-center font-medium tracking-wider select-none border-r last:border-r-0 border-line-subtle"
                 >
                   {String(colIdx + 1).padStart(2, '0')}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200 dark:divide-[#303030]">
+          <tbody className="divide-y divide-line-default">
             {rows.map((row, rowIdx) => (
               <tr 
                 key={rowIdx} 
                 className={`group transition-colors ${
                   rowIdx % 2 === 1 
-                    ? 'bg-slate-100/90 dark:bg-[#292929] hover:bg-indigo-100/70 dark:hover:bg-indigo-950/60' 
-                    : 'bg-white dark:bg-[#181818] hover:bg-slate-50 dark:hover:bg-[#202020]'
+                    ? 'bg-surface-stripe hover:bg-indigo-100/70 dark:hover:bg-indigo-950/60' 
+                    : 'bg-surface-app hover:bg-surface-hover'
                 }`}
               >
                 {/* Left Line Number Gutter */}
                 <td 
                   data-skip-speech="true" 
-                  className={`py-0 px-1.5 text-center select-none text-[11px] font-medium border-r border-slate-300 dark:border-[#3a3a3a] align-middle ${
+                  className={`py-0 px-1.5 text-center select-none text-[11px] font-medium border-r border-line-strong align-middle ${
                     rowIdx % 2 === 1
-                      ? 'bg-slate-200/60 dark:bg-[#2f2f2f] text-slate-500 dark:text-[#888888] group-hover:text-slate-800 dark:group-hover:text-slate-200'
-                      : 'bg-slate-100/50 dark:bg-[#1c1c1c] text-slate-400 dark:text-[#666666] group-hover:text-slate-700 dark:group-hover:text-slate-300'
+                      ? 'bg-surface-muted/70 text-ink-secondary group-hover:text-ink-base'
+                      : 'bg-surface-subtle text-ink-muted group-hover:text-ink-base'
                   }`}
                   style={{ lineHeight: 1.3 }}
                 >
@@ -413,7 +413,7 @@ const TxtEngine = forwardRef(({ bookData, fontSize = 20, fontFamily = 'Cascadia 
                   return (
                     <td
                       key={colIdx}
-                      className="py-0 px-1 text-center whitespace-nowrap font-normal align-middle border-r last:border-r-0 border-slate-200/60 dark:border-[#303030]"
+                      className="py-0 px-1 text-center whitespace-nowrap font-normal align-middle border-r last:border-r-0 border-line-subtle"
                       style={{
                         fontSize: `${fontSize}px`,
                         lineHeight: 1.3,
@@ -425,7 +425,7 @@ const TxtEngine = forwardRef(({ bookData, fontSize = 20, fontFamily = 'Cascadia 
                     >
                       {token ? (
                         <>
-                          <span className="morse-word px-0.5 rounded-sm text-slate-800 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400 inline-block leading-[1.3]">
+                          <span className="morse-word px-0.5 rounded-sm text-ink-base hover:text-indigo-600 dark:hover:text-indigo-400 inline-block leading-[1.3]">
                             {token}
                           </span>
                           {!isLastToken && (
@@ -450,7 +450,7 @@ const TxtEngine = forwardRef(({ bookData, fontSize = 20, fontFamily = 'Cascadia 
       ) : (
         /* 纯文本视图：铺满视口宽度自适应 (w-full)、自然折行排版、行距与字号完全由用户掌控 */
         <div 
-          className="w-full min-h-full whitespace-pre-wrap font-normal text-slate-800 dark:text-[#cccccc]"
+          className="w-full min-h-full whitespace-pre-wrap font-normal text-ink-base"
           style={{ 
             fontSize: `${fontSize}px`, 
             lineHeight: 1.3,

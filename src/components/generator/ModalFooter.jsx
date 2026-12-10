@@ -11,12 +11,12 @@ export default function ModalFooter({
   const { t } = useI18n();
 
   return (
-    <div className="shrink-0 px-5 py-3.5 bg-slate-50 dark:bg-[#252526] border-t border-slate-200 dark:border-[#333333] flex justify-between gap-3 items-center">
+    <div className="shrink-0 px-5 py-3.5 bg-surface-subtle border-t border-line-default flex justify-between gap-3 items-center">
       <button
         type="button"
         onClick={onClose}
         disabled={isGenerating}
-        className="px-4 py-2 rounded-xl border border-slate-300 dark:border-[#555555] text-slate-600 dark:text-[#cccccc] hover:bg-slate-100 dark:hover:bg-[#333333] transition-colors text-[14px] font-medium cursor-pointer"
+        className="px-4 py-2 rounded-xl border border-line-strong text-ink-base hover:bg-surface-hover transition-colors text-[14px] font-medium cursor-pointer"
       >
         {t('generator.btn.cancel')}
       </button>

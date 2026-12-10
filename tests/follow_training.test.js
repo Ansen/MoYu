@@ -86,7 +86,7 @@ function testComponentImportIntegrity() {
   // 5. 验证 MorseTimelineCanvas.jsx 必备的 React hooks 符号，彻底杜绝 ReferenceError
   const canvasPath = path.resolve('src/components/training/MorseTimelineCanvas.jsx');
   const canvasCode = fs.readFileSync(canvasPath, 'utf8');
-  const requiredCanvasImports = ['useRef', 'useEffect', 'useState', 'useCallback'];
+  const requiredCanvasImports = ['useRef', 'useEffect', 'useCallback'];
   for (const hook of requiredCanvasImports) {
     const hookRegex = new RegExp(`import\\s+.*\\b${hook}\\b.*from`);
     assert.ok(

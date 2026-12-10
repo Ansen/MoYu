@@ -67,8 +67,8 @@ export default function GeneratorDropdown({
 
       {/* Dropdown Menu */}
       {isOpen && (
-        <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-64 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-[#333333] shadow-xl rounded-xl p-1.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150 select-none">
-          <div className="px-2.5 py-1.5 text-[11px] font-semibold tracking-wider text-slate-400 dark:text-slate-500 uppercase flex items-center gap-1.5">
+        <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-64 bg-surface-popover border border-line-default shadow-xl rounded-xl p-1.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150 select-none">
+          <div className="px-2.5 py-1.5 text-[11px] font-semibold tracking-wider text-ink-muted uppercase flex items-center gap-1.5">
             <Sparkles size={12} className="text-orange-400" />
             <span>{t('library.gen.button')}</span>
           </div>
@@ -85,10 +85,10 @@ export default function GeneratorDropdown({
                 <Dices size={15} />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="text-[13px] font-medium text-slate-800 dark:text-[#dddddd] group-hover:text-orange-600 dark:group-hover:text-orange-400">
+                <div className="text-[13px] font-medium text-ink-primary group-hover:text-orange-600 dark:group-hover:text-orange-400">
                   {t('library.gen.numbers')}
                 </div>
-                <div className="text-[11px] text-slate-400 dark:text-[#888888]">
+                <div className="text-[11px] text-ink-muted">
                   {t('library.gen.numbers.desc')}
                 </div>
               </div>
@@ -104,10 +104,10 @@ export default function GeneratorDropdown({
                 <CaseSensitive size={15} />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="text-[13px] font-medium text-slate-800 dark:text-[#dddddd] group-hover:text-orange-600 dark:group-hover:text-orange-400">
+                <div className="text-[13px] font-medium text-ink-primary group-hover:text-orange-600 dark:group-hover:text-orange-400">
                   {t('library.gen.letters')}
                 </div>
-                <div className="text-[11px] text-slate-400 dark:text-[#888888]">
+                <div className="text-[11px] text-ink-muted">
                   {t('library.gen.letters.desc')}
                 </div>
               </div>
@@ -123,10 +123,10 @@ export default function GeneratorDropdown({
                 <Shuffle size={15} />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="text-[13px] font-medium text-slate-800 dark:text-[#dddddd] group-hover:text-orange-600 dark:group-hover:text-orange-400">
+                <div className="text-[13px] font-medium text-ink-primary group-hover:text-orange-600 dark:group-hover:text-orange-400">
                   {t('library.gen.mixed')}
                 </div>
-                <div className="text-[11px] text-slate-400 dark:text-[#888888]">
+                <div className="text-[11px] text-ink-muted">
                   {t('library.gen.mixed.desc')}
                 </div>
               </div>
@@ -142,25 +142,25 @@ export default function GeneratorDropdown({
                 <Radio size={15} />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="text-[13px] font-medium text-slate-800 dark:text-[#dddddd] group-hover:text-orange-600 dark:group-hover:text-orange-400">
+                <div className="text-[13px] font-medium text-ink-primary group-hover:text-orange-600 dark:group-hover:text-orange-400">
                   {t('library.gen.callsigns')}
                 </div>
-                <div className="text-[11px] text-slate-400 dark:text-[#888888]">
+                <div className="text-[11px] text-ink-muted">
                   {t('library.gen.callsigns.desc')}
                 </div>
               </div>
             </button>
           </div>
 
-          <div className="h-px bg-slate-100 dark:bg-[#333333] my-1 mx-1" />
+          <div className="h-px bg-line-subtle my-1 mx-1" />
 
           {/* Custom Configuration Modal trigger */}
           <button
             type="button"
             onClick={handleOpenCustom}
-            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left hover:bg-slate-100 dark:hover:bg-[#2a2a2a] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left hover:bg-surface-hover text-ink-secondary hover:text-ink-primary transition-colors cursor-pointer"
           >
-            <SlidersHorizontal size={15} className="text-slate-400" />
+            <SlidersHorizontal size={15} className="text-ink-muted" />
             <div className="flex-1 min-w-0">
               <span className="text-[12px] font-medium block">{t('library.gen.custom')}</span>
             </div>

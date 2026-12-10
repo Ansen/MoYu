@@ -31,7 +31,7 @@ export default function GroupLengthSelector({
   return (
     <>
       <div className="space-y-2">
-        <label className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+        <label className="font-bold text-ink-primary flex items-center gap-2">
           <span className="w-1.5 h-3.5 bg-orange-500 rounded-full inline-block"></span>
           {t('generator.groupLength')}
         </label>
@@ -43,7 +43,7 @@ export default function GroupLengthSelector({
             className={`relative h-12 px-3 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
               !isCustomLength && groupLength === 4
                 ? 'border-orange-400 dark:border-orange-500/60 bg-orange-50/70 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400 font-semibold shadow-xs'
-                : 'border-slate-200 dark:border-[#333333] hover:bg-slate-50 dark:hover:bg-[#252525] text-slate-600 dark:text-slate-400'
+                : 'border-line-default hover:bg-surface-hover text-ink-secondary'
             }`}
           >
             <span>{t('generator.groupLength.4')}</span>
@@ -61,7 +61,7 @@ export default function GroupLengthSelector({
             className={`relative h-12 px-3 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
               !isCustomLength && groupLength === 5
                 ? 'border-orange-400 dark:border-orange-500/60 bg-orange-50/70 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400 font-semibold shadow-xs'
-                : 'border-slate-200 dark:border-[#333333] hover:bg-slate-50 dark:hover:bg-[#252525] text-slate-600 dark:text-slate-400'
+                : 'border-line-default hover:bg-surface-hover text-ink-secondary'
             }`}
           >
             <span>{t('generator.groupLength.5')}</span>
@@ -78,7 +78,7 @@ export default function GroupLengthSelector({
             className={`h-12 px-3 rounded-xl border flex items-center justify-between gap-1.5 transition-all cursor-pointer ${
               isCustomLength
                 ? 'border-orange-400 dark:border-orange-500/60 bg-orange-50/70 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400 font-semibold shadow-xs'
-                : 'border-slate-200 dark:border-[#333333] hover:bg-slate-50 dark:hover:bg-[#252525] text-slate-600 dark:text-slate-400'
+                : 'border-line-default hover:bg-surface-hover text-ink-secondary'
             }`}
           >
             <span className="text-[16px]">{t('generator.groupLength.custom')}</span>
@@ -92,7 +92,7 @@ export default function GroupLengthSelector({
                 setIsCustomLength(true);
                 setCustomLengthInput(e.target.value);
               }}
-              className="w-16 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none text-center bg-white dark:bg-[#1a1a1a] border border-slate-300 dark:border-[#444444] rounded px-1 py-0.5 text-[16px] font-mono focus:outline-hidden"
+              className="w-16 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none text-center bg-surface-input border border-line-strong rounded px-1 py-0.5 text-[16px] font-mono text-ink-primary focus:outline-hidden"
             />
           </div>
         </div>
@@ -102,11 +102,11 @@ export default function GroupLengthSelector({
       {presetMode === 'mixed' && (
         <div className="space-y-2 animate-in fade-in slide-in-from-top-1 duration-200">
           <div className="flex items-center justify-between">
-            <label className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+            <label className="font-bold text-ink-primary flex items-center gap-2">
               <span className="w-1.5 h-3.5 bg-orange-500 rounded-full inline-block"></span>
               <span>{t('generator.maxDigitsPerGroup')}</span>
             </label>
-            <span className="text-[15px] text-slate-400 dark:text-slate-500 font-mono">
+            <span className="text-[15px] text-ink-muted font-mono">
               {t('generator.maxDigitsPerGroup.desc', { max: maxAllowedDigits })}
             </span>
           </div>
@@ -121,10 +121,10 @@ export default function GroupLengthSelector({
                   onClick={() => { setMaxDigitsPerGroup(val); setIsCustomMaxDigits(false); }}
                   className={`h-12 px-3 rounded-xl border flex items-center justify-center transition-all ${
                     isDisabled
-                      ? 'border-slate-200 dark:border-[#333333] bg-slate-100/50 dark:bg-[#1a1a1a] text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-50'
+                      ? 'border-line-default bg-surface-subtle text-ink-muted cursor-not-allowed opacity-50'
                       : !isCustomMaxDigits && maxDigitsPerGroup === val
                         ? 'border-orange-400 dark:border-orange-500/60 bg-orange-50/70 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400 font-semibold shadow-xs cursor-pointer'
-                        : 'border-slate-200 dark:border-[#333333] hover:bg-slate-50 dark:hover:bg-[#252525] text-slate-600 dark:text-slate-400 cursor-pointer'
+                        : 'border-line-default hover:bg-surface-hover text-ink-secondary cursor-pointer'
                   }`}
                 >
                   <div className="flex items-baseline gap-1">
@@ -140,10 +140,10 @@ export default function GroupLengthSelector({
               onClick={() => { if(maxAllowedDigits >= 3) setIsCustomMaxDigits(true); }}
               className={`h-12 px-3 rounded-xl border flex items-center justify-between gap-1.5 transition-all ${
                 maxAllowedDigits < 3
-                  ? 'border-slate-200 dark:border-[#333333] bg-slate-100/50 dark:bg-[#1a1a1a] text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-50'
+                  ? 'border-line-default bg-surface-subtle text-ink-muted cursor-not-allowed opacity-50'
                   : isCustomMaxDigits
                     ? 'border-orange-400 dark:border-orange-500/60 bg-orange-50/70 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400 font-semibold shadow-xs cursor-pointer'
-                    : 'border-slate-200 dark:border-[#333333] hover:bg-slate-50 dark:hover:bg-[#252525] text-slate-600 dark:text-slate-400 cursor-pointer'
+                    : 'border-line-default hover:bg-surface-hover text-ink-secondary cursor-pointer'
               }`}
             >
               <span className="text-[16px]">{t('generator.groupLength.custom')}</span>
@@ -158,27 +158,27 @@ export default function GroupLengthSelector({
                   setIsCustomMaxDigits(true);
                   setCustomMaxDigitsInput(e.target.value);
                 }}
-                className="w-16 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none text-center bg-white dark:bg-[#1a1a1a] border border-slate-300 dark:border-[#444444] rounded px-1 py-0.5 text-[16px] font-mono focus:outline-hidden disabled:opacity-50"
+                className="w-16 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none text-center bg-surface-input border border-line-strong rounded px-1 py-0.5 text-[16px] font-mono text-ink-primary focus:outline-hidden disabled:opacity-50"
               />
             </div>
           </div>
 
           {/* Digit Position (Slots) Input Component */}
-          <div className="space-y-2 pt-2 border-t border-slate-200/60 dark:border-[#333333]/60">
-            <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-[#252525]/60 border border-slate-200/80 dark:border-[#333333]">
+          <div className="space-y-2 pt-2 border-t border-line-subtle">
+            <div className="flex items-center justify-between p-3 rounded-xl bg-surface-subtle border border-line-default">
               <div className="flex flex-col pr-3">
                 <div className="flex items-center gap-2">
-                  <label className="font-bold text-slate-800 dark:text-slate-200 text-[15px] flex items-center gap-2">
+                  <label className="font-bold text-ink-primary text-[15px] flex items-center gap-2">
                     <span className="w-1.5 h-3.5 bg-orange-500 rounded-full inline-block"></span>
                     <span>{t('generator.digitPosition')}</span>
                   </label>
-                  <span className="text-[12px] px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-[#333333] text-slate-600 dark:text-slate-300 font-mono">
+                  <span className="text-[12px] px-2 py-0.5 rounded-full bg-surface-muted text-ink-base font-mono">
                     {selectedDigitSlots.length === 0
                       ? t('generator.digitPosition.statusRandom')
                       : t('generator.digitPosition.statusFixed', { slots: selectedDigitSlots.map(s => s + 1).join(', ') })}
                   </span>
                 </div>
-                <span className="text-[12px] text-slate-400 dark:text-slate-500 mt-1">
+                <span className="text-[12px] text-ink-muted mt-1">
                   {t('generator.digitPosition.inputDesc', { max: effectiveLength || 5 })}
                 </span>
               </div>
@@ -199,7 +199,7 @@ export default function GroupLengthSelector({
                     const limit = effectiveMaxDigits || 1;
                     setSelectedDigitSlots(unique.slice(0, limit));
                   }}
-                  className="w-32 h-10 px-3 text-[14px] font-mono text-center bg-white dark:bg-[#1a1a1a] border border-slate-300 dark:border-[#444444] rounded-lg focus:outline-hidden focus:border-orange-500 dark:focus:border-orange-500 transition-colors shadow-2xs placeholder:text-slate-400 placeholder:font-sans placeholder:text-[13px]"
+                  className="w-32 h-10 px-3 text-[14px] font-mono text-center bg-surface-input border border-line-strong rounded-lg text-ink-primary focus:outline-hidden focus:border-orange-500 dark:focus:border-orange-500 transition-colors shadow-2xs placeholder:text-ink-muted placeholder:font-sans placeholder:text-[13px]"
                 />
               </div>
             </div>

@@ -19,16 +19,16 @@ export default function LibraryView({ ebook }) {
   const [isBatchMp3ModalOpen, setIsBatchMp3ModalOpen] = useState(false);
 
   return (
-    <div className="h-full flex flex-col bg-white dark:bg-[#1e1e1e]">
+    <div className="h-full flex flex-col bg-surface-app">
       
       {/* 书库列表区 / 最近打开 */}
       <div className="flex-1 overflow-y-auto p-8 custom-scrollbar">
         {recentFiles.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-slate-400 dark:text-[#555555] select-none space-y-6">
+          <div className="flex flex-col items-center justify-center h-full text-ink-muted select-none space-y-6">
             <FileText size={48} className="opacity-30" strokeWidth={1} />
             <div className="text-center">
-              <p className="text-[15px] font-semibold text-slate-600 dark:text-[#cccccc] mb-2">{t('library.empty.title')}</p>
-              <p className="text-[13px] text-slate-400 dark:text-[#777777]">{t('library.empty.desc')}</p>
+              <p className="text-[15px] font-semibold text-ink-base mb-2">{t('library.empty.title')}</p>
+              <p className="text-[13px] text-ink-secondary">{t('library.empty.desc')}</p>
             </div>
             
             <div className="flex flex-wrap items-center justify-center gap-3.5 mt-8">
@@ -69,7 +69,7 @@ export default function LibraryView({ ebook }) {
           <div className="w-full select-none space-y-8">
             
             {/* Primary Action Buttons: Unified Clean Indigo Buttons */}
-            <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 dark:border-[#333333] pb-6">
+            <div className="flex flex-wrap items-center gap-3 border-b border-line-default pb-6">
               <button 
                 onClick={openBookDialog}
                 disabled={loading}
@@ -105,14 +105,14 @@ export default function LibraryView({ ebook }) {
             {/* Recent Files List */}
             <div>
               <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2 text-slate-500 dark:text-[#888888]">
+                <div className="flex items-center gap-2 text-ink-secondary">
                   <Clock size={16} />
                   <h2 className="text-[13px] font-bold uppercase tracking-wider">{t('library.recent')}</h2>
                 </div>
                 {recentFiles.length > 0 && (
                   <button 
                     onClick={clearRecentFiles}
-                    className="text-[12px] text-slate-400 hover:text-red-500 transition-colors px-2 py-1 whitespace-nowrap cursor-pointer"
+                    className="text-[12px] text-ink-muted hover:text-red-500 transition-colors px-2 py-1 whitespace-nowrap cursor-pointer"
                   >
                     {t('library.clear.all')}
                   </button>

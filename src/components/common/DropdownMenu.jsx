@@ -40,19 +40,19 @@ export default function DropdownMenu({ isOpen, items, onSelect, onClose, isSubme
   };
 
   const containerClass = isSubmenu
-    ? "w-max min-w-[160px] flex flex-col gap-0.5 p-1.5 bg-white/95 dark:bg-[#1a1a1a]/95 backdrop-blur-md border border-slate-200/80 dark:border-[#333]/80 rounded-xl shadow-2xl shadow-slate-200/40 dark:shadow-black/40 animate-in fade-in zoom-in-95 duration-100"
-    : "absolute top-full left-0 mt-1.5 w-max min-w-[180px] flex flex-col gap-0.5 p-1.5 bg-white/95 dark:bg-[#1a1a1a]/95 backdrop-blur-md border border-slate-200/80 dark:border-[#333]/80 rounded-xl shadow-2xl shadow-slate-200/40 dark:shadow-black/40 z-[10010] animate-in fade-in slide-in-from-top-1 duration-100 before:absolute before:-top-2 before:left-0 before:right-0 before:h-2";
+    ? "w-max min-w-[160px] flex flex-col gap-0.5 p-1.5 bg-surface-popover/95 backdrop-blur-md border border-line-default/80 rounded-xl shadow-2xl shadow-slate-200/40 dark:shadow-black/40 animate-in fade-in zoom-in-95 duration-100"
+    : "absolute top-full left-0 mt-1.5 w-max min-w-[180px] flex flex-col gap-0.5 p-1.5 bg-surface-popover/95 backdrop-blur-md border border-line-default/80 rounded-xl shadow-2xl shadow-slate-200/40 dark:shadow-black/40 z-[10010] animate-in fade-in slide-in-from-top-1 duration-100 before:absolute before:-top-2 before:left-0 before:right-0 before:h-2";
 
   return (
     <div className={containerClass}>
       {items.map((item, idx) => {
         if (item.type === 'divider') {
-          return <div key={idx} className="h-px w-full bg-slate-100 dark:bg-[#333] my-1"></div>;
+          return <div key={idx} className="h-px w-full bg-line-subtle my-1"></div>;
         }
 
         if (item.type === 'header') {
           return (
-            <div key={idx} className="px-2.5 py-1 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+            <div key={idx} className="px-2.5 py-1 text-[10px] font-bold text-ink-muted uppercase tracking-wider">
               {item.label}
             </div>
           );
@@ -70,7 +70,7 @@ export default function DropdownMenu({ isOpen, items, onSelect, onClose, isSubme
             onMouseLeave={handleMouseLeave}
           >
             <button 
-              className={`w-full text-left px-2.5 py-1.5 rounded-md flex items-center gap-2.5 whitespace-nowrap transition-colors text-slate-700 dark:text-slate-300 group text-[13px] ${
+              className={`w-full text-left px-2.5 py-1.5 rounded-md flex items-center gap-2.5 whitespace-nowrap transition-colors text-ink-base group text-[13px] ${
                 activeSubmenu === item.id 
                   ? 'bg-indigo-500 text-white dark:bg-indigo-600 dark:text-white' 
                   : 'hover:bg-indigo-500 hover:text-white'

@@ -1,11 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useI18n } from '../../i18n';
+import { useTheme } from '../../theme';
 import DropdownMenu from '../common/DropdownMenu';
 import { Sun, Moon, Monitor, Languages, Type, Settings, Info, Check, BookOpen, Minus, Square, Copy, X as CloseIcon, ChevronDown, Sparkles, Folder, FileText } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createWindowMaximizedMonitor, toggleMainWindowMaximize } from '../../utils/windowStatePrefs';
 
-export default function Titlebar({ theme, setTheme, openSettings, openHelp, openAbout, activeDoc }) {
+export default function Titlebar({ openSettings, openHelp, openAbout, activeDoc }) {
   const [activeMenu, setActiveMenu] = useState(null);
   const [isMaximized, setIsMaximized] = useState(false);
   const menubarRef = useRef(null);
@@ -13,6 +14,7 @@ export default function Titlebar({ theme, setTheme, openSettings, openHelp, open
   const toggleBusyRef = useRef(false);
   const monitorRef = useRef(null);
   const { t, langSetting, setLangSetting } = useI18n();
+  const { theme, setTheme } = useTheme();
 
   const handleMenuMouseEnter = () => {
     if (menuTimeoutRef.current) {
@@ -139,11 +141,11 @@ export default function Titlebar({ theme, setTheme, openSettings, openHelp, open
   ];
 
   return (
-    <div className="flex flex-col bg-white dark:bg-[#1e1e1e] border-b border-slate-200 dark:border-[#333333] shrink-0 select-none relative z-[10010]">
+    <div className="flex flex-col bg-surface-app border-b border-line-default shrink-0 select-none relative z-[10010]">
       
       {/* 菜单栏 (Menubar) */}
       <div 
-        className="h-8 flex items-center pl-2 text-[13px] font-medium text-slate-700 dark:text-[#cccccc] relative" 
+        className="h-8 flex items-center pl-2 text-[13px] font-medium text-ink-base relative" 
         ref={menubarRef} 
         data-tauri-drag-region
       >
@@ -156,11 +158,11 @@ export default function Titlebar({ theme, setTheme, openSettings, openHelp, open
         >
           <button 
             onClick={() => setActiveMenu(activeMenu === 'app' ? null : 'app')} 
-            className={`px-2 py-1 rounded flex items-center gap-1.5 transition-colors ${activeMenu === 'app' ? 'bg-slate-200 dark:bg-white/10 text-black dark:text-white' : 'hover:bg-slate-100 dark:hover:bg-white/5'}`}
+            className={`px-2 py-1 rounded flex items-center gap-1.5 transition-colors ${activeMenu === 'app' ? 'bg-surface-active text-ink-primary' : 'hover:bg-surface-hover'}`}
           >
             <img src="/logo-sm.png" className="w-4 h-4 object-contain" alt="MoYu" />
-            <span className="font-bold text-slate-900 dark:text-white tracking-wide">{t('app.name')}</span>
-            <ChevronDown size={13} className="text-slate-400 dark:text-slate-500" />
+            <span className="font-bold text-ink-primary tracking-wide">{t('app.name')}</span>
+            <ChevronDown size={13} className="text-ink-muted" />
           </button>
 
           <DropdownMenu 
@@ -187,7 +189,7 @@ export default function Titlebar({ theme, setTheme, openSettings, openHelp, open
         >
           {activeDoc && (
             <div 
-              className="flex items-center gap-1.5 text-[12px] text-slate-500 dark:text-slate-400 font-medium min-w-0 max-w-full select-none pointer-events-none animate-in fade-in duration-150"
+              className="flex items-center gap-1.5 text-[12px] text-ink-secondary font-medium min-w-0 max-w-full select-none pointer-events-none animate-in fade-in duration-150"
             >
               {activeDoc.isGenerated ? (
                 <Sparkles size={13} className="text-orange-500 shrink-0" />
@@ -204,18 +206,18 @@ export default function Titlebar({ theme, setTheme, openSettings, openHelp, open
                   <span className="truncate max-w-[120px] shrink min-w-0 opacity-75">
                     {activeDoc.folderName}
                   </span>
-                  <span className="text-slate-400 dark:text-slate-600 shrink-0">/</span>
+                  <span className="text-ink-muted shrink-0">/</span>
                 </>
               )}
               
-              <span className="text-slate-800 dark:text-[#e0e0e0] truncate font-semibold shrink min-w-0">
+              <span className="text-ink-base truncate font-semibold shrink min-w-0">
                 {activeDoc.name}
               </span>
 
               {activeDoc.currentChapterLabel && activeDoc.type === 'epub' && (
                 <>
-                  <span className="text-slate-400 dark:text-slate-600 shrink-0">·</span>
-                  <span className="truncate max-w-[140px] text-slate-600 dark:text-slate-400 font-normal shrink min-w-0">
+                  <span className="text-ink-muted shrink-0">·</span>
+                  <span className="truncate max-w-[140px] text-ink-secondary font-normal shrink min-w-0">
                     {activeDoc.currentChapterLabel}
                   </span>
                 </>
@@ -232,13 +234,13 @@ export default function Titlebar({ theme, setTheme, openSettings, openHelp, open
                 Promise.resolve(getCurrentWindow().minimize()).catch(() => {});
               } catch {}
             }}
-            className="h-full px-3.5 hover:bg-slate-200 dark:hover:bg-[#333] transition-colors flex items-center justify-center text-slate-600 dark:text-slate-400"
+            className="h-full px-3.5 hover:bg-surface-active transition-colors flex items-center justify-center text-ink-secondary"
           >
             <Minus size={14} />
           </button>
           <button 
             onClick={handleToggleMaximize}
-            className="h-full px-3.5 hover:bg-slate-200 dark:hover:bg-[#333] transition-colors flex items-center justify-center text-slate-600 dark:text-slate-400"
+            className="h-full px-3.5 hover:bg-surface-active transition-colors flex items-center justify-center text-ink-secondary"
             title={isMaximized ? t('titlebar.restore') : t('titlebar.maximize')}
           >
             {isMaximized ? <Copy size={13} strokeWidth={2.5} /> : <Square size={13} strokeWidth={2.5} />}
@@ -252,7 +254,7 @@ export default function Titlebar({ theme, setTheme, openSettings, openHelp, open
                 Promise.resolve(getCurrentWindow().close()).catch(() => {});
               } catch {}
             }}
-            className="h-full px-4 hover:bg-red-500 hover:text-white transition-colors flex items-center justify-center text-slate-600 dark:text-slate-400"
+            className="h-full px-4 hover:bg-red-500 hover:text-white transition-colors flex items-center justify-center text-ink-secondary"
           >
             <CloseIcon size={14} />
           </button>

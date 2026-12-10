@@ -61,8 +61,8 @@ export default function TocSidebar({ isOpen, toc, bookType, onTocClick, onItemCl
 
   return (
     <div className="flex shrink-0 relative h-full select-none" style={{ width }}>
-      <div className="w-full h-full bg-slate-50 dark:bg-[#1a1a1a] flex flex-col border-r border-slate-200 dark:border-[#2d2d2d]">
-        <div className="p-2.5 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-[#2d2d2d] flex items-center justify-between">
+      <div className="w-full h-full bg-surface-chrome flex flex-col border-r border-line-default">
+        <div className="p-2.5 text-[11px] font-bold text-ink-secondary uppercase tracking-wider border-b border-line-default flex items-center justify-between">
           <span>{bookType === 'epub' ? t('reader.toc') : t('reader.filelist')}</span>
           <span className="text-[10px] font-mono opacity-60">({toc.length})</span>
         </div>
@@ -79,7 +79,7 @@ export default function TocSidebar({ isOpen, toc, bookType, onTocClick, onItemCl
                 className={`w-full text-left px-2.5 py-1.5 text-[12.5px] rounded-md truncate transition-all cursor-pointer ${
                   isActive 
                     ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 font-semibold border border-indigo-200/80 dark:border-indigo-800/60 shadow-2xs' 
-                    : 'text-slate-600 dark:text-[#cccccc] hover:bg-slate-200/80 dark:hover:bg-[#262626] border border-transparent'
+                    : 'text-ink-base hover:bg-surface-hover border border-transparent'
                 }`}
                 title={item.label}
               >

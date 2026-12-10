@@ -68,12 +68,12 @@ export default function AboutModal({ isOpen, onClose, onUpdateFound }) {
     <div className="fixed top-8 inset-x-0 bottom-0 z-[9999] flex items-center justify-center p-4">
       {/* Backdrop */}
       <div 
-        className="absolute inset-0 bg-black/40 backdrop-blur-sm animate-in fade-in duration-200"
+        className="absolute inset-0 bg-backdrop backdrop-blur-sm animate-in fade-in duration-200"
         onClick={onClose}
       ></div>
 
       {/* Modal Content */}
-      <div className="relative w-full max-w-[420px] max-h-[calc(100vh-3rem)] flex flex-col bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-slate-200 dark:border-[#333333]">
+      <div className="relative w-full max-w-[420px] max-h-[calc(100vh-3rem)] flex flex-col bg-surface-card rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-line-default">
         
         {/* Header Background */}
         <div className="h-20 shrink-0 bg-gradient-to-br from-indigo-600 to-slate-900 relative flex items-center justify-center gap-2.5 select-none cursor-default">
@@ -102,33 +102,33 @@ export default function AboutModal({ isOpen, onClose, onUpdateFound }) {
         <div className="px-5 py-4 overflow-y-auto custom-scrollbar">
           <div className="text-center mb-3.5 select-none">
             <h2 
-              className="text-base font-bold text-slate-800 dark:text-[#eeeeee] cursor-default inline-block"
+              className="text-base font-bold text-ink-primary cursor-default inline-block"
               onClick={handleDevtoolsEasterEgg}
             >
               {version}
             </h2>
-            <p className="text-[12px] text-slate-500 dark:text-[#999999] mt-0.5">{t('home.subtitle')}</p>
+            <p className="text-[12px] text-ink-secondary mt-0.5">{t('home.subtitle')}</p>
           </div>
 
           <div className="space-y-2.5">
             {/* 2x2 紧凑信息网格：作者 / 网站 / 开源仓库 / 联系邮箱 */}
             <div className="grid grid-cols-2 gap-2">
-              <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#222222] border border-slate-100 dark:border-[#2a2a2a]">
+              <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-surface-subtle border border-line-subtle">
                 <div className="w-7 h-7 rounded-full bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center shrink-0">
                   <Info size={14} className="text-indigo-600 dark:text-indigo-400" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider leading-tight">{t('about.author')}</p>
-                  <p className="text-[13px] font-medium text-slate-700 dark:text-[#cccccc] truncate mt-0.5">BA8BAK</p>
+                  <p className="text-[10px] text-ink-muted font-semibold uppercase tracking-wider leading-tight">{t('about.author')}</p>
+                  <p className="text-[13px] font-medium text-ink-base truncate mt-0.5">BA8BAK</p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#222222] border border-slate-100 dark:border-[#2a2a2a]">
+              <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-surface-subtle border border-line-subtle">
                 <div className="w-7 h-7 rounded-full bg-sky-100 dark:bg-sky-900/40 flex items-center justify-center shrink-0">
                   <Globe size={14} className="text-sky-600 dark:text-sky-400" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider leading-tight">{t('about.website')}</p>
+                  <p className="text-[10px] text-ink-muted font-semibold uppercase tracking-wider leading-tight">{t('about.website')}</p>
                   <a 
                     href="https://ba8bak.de" 
                     target="_blank" rel="noopener noreferrer"
@@ -140,12 +140,12 @@ export default function AboutModal({ isOpen, onClose, onUpdateFound }) {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#222222] border border-slate-100 dark:border-[#2a2a2a]">
+              <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-surface-subtle border border-line-subtle">
                 <div className="w-7 h-7 rounded-full bg-purple-100 dark:bg-purple-900/40 flex items-center justify-center shrink-0">
                   <GithubIcon size={14} className="text-purple-600 dark:text-purple-400" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider leading-tight">{t('about.repo')}</p>
+                  <p className="text-[10px] text-ink-muted font-semibold uppercase tracking-wider leading-tight">{t('about.repo')}</p>
                   <a 
                     href="https://github.com/Ansen/MoYu" 
                     target="_blank" rel="noopener noreferrer"
@@ -157,12 +157,12 @@ export default function AboutModal({ isOpen, onClose, onUpdateFound }) {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-[#222222] border border-slate-100 dark:border-[#2a2a2a]">
+              <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-surface-subtle border border-line-subtle">
                 <div className="w-7 h-7 rounded-full bg-rose-100 dark:bg-rose-900/40 flex items-center justify-center shrink-0">
                   <Mail size={14} className="text-rose-600 dark:text-rose-400" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider leading-tight">{t('about.email')}</p>
+                  <p className="text-[10px] text-ink-muted font-semibold uppercase tracking-wider leading-tight">{t('about.email')}</p>
                   <a 
                     href="mailto:cq.ba8bak@gmail.com" 
                     title="cq.ba8bak@gmail.com"
@@ -193,10 +193,10 @@ export default function AboutModal({ isOpen, onClose, onUpdateFound }) {
                     随时随地
                   </span>
                 </div>
-                <p className="text-[14px] font-bold text-slate-800 dark:text-slate-100 mt-1 truncate">
+                <p className="text-[14px] font-bold text-ink-primary mt-1 truncate">
                   {t('about.miniprogram.name', '摩斯密码学习与练习')}
                 </p>
-                <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
+                <p className="text-[11.5px] text-ink-secondary mt-1 leading-snug">
                   {t('about.miniprogram.scan_tip', '微信扫一扫 · 打开「摩斯密码学习与练习」即刻练习')}
                 </p>
               </div>
@@ -228,7 +228,7 @@ export default function AboutModal({ isOpen, onClose, onUpdateFound }) {
           </div>
           
           <div className="mt-3 text-center">
-            <p className="text-[11px] text-slate-400 dark:text-[#666666]">
+            <p className="text-[11px] text-ink-muted">
               &copy; {new Date().getFullYear()} BA8BAK. All rights reserved.
             </p>
           </div>

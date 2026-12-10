@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/logo-sm.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <meta name="theme-color" content="#0f172a" />
+    <meta name="theme-color" content="#f8fafc" />
     
     <!-- SEO Optimization -->
     <title>摩语 (MoYu) - 摩尔斯密码与中文互译工具</title>
@@ -26,6 +26,8 @@
           root.classList.remove('light', 'dark');
           root.classList.add(isDark ? 'dark' : 'light');
           root.style.backgroundColor = isDark ? '#1e1e1e' : '#ffffff';
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isDark ? '#141414' : '#f8fafc');
         } catch (e) {}
       })();
     </script>

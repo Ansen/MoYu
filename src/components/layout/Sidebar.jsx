@@ -27,15 +27,15 @@ export default function Sidebar({ currentView, setView, openAbout }) {
   return (
     <div 
       style={{ width: isCollapsed ? 56 : sidebarWidth }}
-      className={`h-full bg-slate-50 dark:bg-[#111111] border-r border-slate-300 dark:border-[#333333] flex flex-col shrink-0 select-none relative ${isCollapsed ? 'transition-[width] duration-300' : ''}`}
+      className={`h-full bg-surface-chrome border-r border-line-default flex flex-col shrink-0 select-none relative ${isCollapsed ? 'transition-[width] duration-300' : ''}`}
     >
       <div className="h-10 flex items-center justify-between px-3 border-b border-transparent">
         {!isCollapsed && (
-          <span className="text-xs font-bold text-slate-500 uppercase tracking-widest pl-1">{t('sidebar.explorer')}</span>
+          <span className="text-xs font-bold text-ink-secondary uppercase tracking-widest pl-1">{t('sidebar.explorer')}</span>
         )}
         <button 
           onClick={() => setIsCollapsed(!isCollapsed)}
-          className={`p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 transition-colors ${isCollapsed ? 'mx-auto' : ''}`}
+          className={`p-1.5 rounded-md hover:bg-surface-hover text-ink-secondary transition-colors ${isCollapsed ? 'mx-auto' : ''}`}
           title={isCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
         >
           {isCollapsed ? <PanelLeft size={18} /> : <PanelLeftClose size={18} />}
@@ -52,7 +52,7 @@ export default function Sidebar({ currentView, setView, openAbout }) {
               className={`w-full flex items-center h-9 transition-colors ${
                 isActive 
                   ? 'bg-indigo-50/80 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-400 font-semibold relative' 
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-slate-200'
+                  : 'text-ink-secondary hover:bg-surface-hover hover:text-ink-primary'
               } ${isCollapsed ? 'justify-center px-0' : 'px-4 gap-3'}`}
               title={isCollapsed ? item.label : undefined}
             >
@@ -65,11 +65,11 @@ export default function Sidebar({ currentView, setView, openAbout }) {
       </nav>
 
       {/* Sidebar Footer: Version Badge */}
-      <div className="p-2 border-t border-slate-200/80 dark:border-[#222222] flex items-center justify-center shrink-0">
+      <div className="p-2 border-t border-line-subtle flex items-center justify-center shrink-0">
         {isCollapsed ? (
           <button 
             onClick={openAbout}
-            className="text-[10px] font-mono text-slate-400 dark:text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+            className="text-[10px] font-mono text-ink-muted hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
             title={t('menu.help.about')}
           >
             {version ? version.replace(/\.\d+$/, '') : ''}
@@ -77,7 +77,7 @@ export default function Sidebar({ currentView, setView, openAbout }) {
         ) : (
           <button 
             onClick={openAbout}
-            className="w-full py-1 rounded-md hover:bg-slate-200/60 dark:hover:bg-[#222222] transition-colors flex items-center justify-between px-2 text-[11px] font-mono text-slate-400 dark:text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 group"
+            className="w-full py-1 rounded-md hover:bg-surface-hover transition-colors flex items-center justify-between px-2 text-[11px] font-mono text-ink-muted hover:text-indigo-600 dark:hover:text-indigo-400 group"
             title={t('menu.help.about')}
           >
             <span>MoYu</span>

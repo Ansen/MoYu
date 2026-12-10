@@ -1523,6 +1523,13 @@ pub fn uncloak_main_window(window: WebviewWindow, state: State<'_, WindowStateMa
     uncloak_window_once(&window, &state);
 }
 
+/// 运行期主题切换时同步更新原生窗口容器底色，避免窗口边缘或 Resize 瞬间露出旧底色
+#[cfg(not(test))]
+#[tauri::command]
+pub fn set_window_theme_background(window: WebviewWindow, is_dark: bool) {
+    let _ = window.set_background_color(Some(theme_background_color(is_dark)));
+}
+
 /// 权威查询主窗口当前是否处于最大化状态（优先结合 Win32 原生标志）
 #[cfg(not(test))]
 #[tauri::command]

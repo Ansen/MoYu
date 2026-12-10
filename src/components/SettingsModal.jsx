@@ -84,27 +84,27 @@ export default function SettingsModal({ isOpen, onClose }) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed top-8 inset-x-0 bottom-0 bg-black/40 dark:bg-black/60 z-[100] flex items-center justify-center backdrop-blur-sm select-none">
-      <div className="bg-white dark:bg-[#1e1e1e] border border-slate-300 dark:border-[#333333] rounded-lg shadow-2xl w-[480px] max-w-[90vw] overflow-hidden flex flex-col">
+    <div className="fixed top-8 inset-x-0 bottom-0 bg-backdrop z-[100] flex items-center justify-center backdrop-blur-sm select-none">
+      <div className="bg-surface-card border border-line-strong rounded-lg shadow-2xl w-[480px] max-w-[90vw] overflow-hidden flex flex-col">
 
         {/* Modal Header */}
-        <div className="h-10 flex items-center justify-between px-4 bg-slate-50 dark:bg-[#252526] border-b border-slate-200 dark:border-[#333333]">
-          <span className="font-bold text-[13px] text-slate-700 dark:text-[#cccccc]">{t('settings.title')}</span>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 dark:hover:text-[#ffffff] transition-colors">
+        <div className="h-10 flex items-center justify-between px-4 bg-surface-subtle border-b border-line-default">
+          <span className="font-bold text-[13px] text-ink-base">{t('settings.title')}</span>
+          <button onClick={onClose} className="text-ink-muted hover:text-ink-primary transition-colors">
             <X size={16} />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 space-y-6 text-[13px] text-slate-700 dark:text-[#cccccc]">
+        <div className="p-6 space-y-6 text-[13px] text-ink-base">
 
           {/* Startup Behavior */}
           <div className="space-y-3">
-            <label className="font-bold block">{t('settings.startup')}</label>
+            <label className="font-bold block text-ink-primary">{t('settings.startup')}</label>
             <select
               value={startupBehavior}
               onChange={(e) => setStartupBehavior(e.target.value)}
-              className="w-full bg-slate-50 dark:bg-[#111111] border border-slate-300 dark:border-[#333333] rounded-md px-3 py-1.5 focus:outline-none focus:border-indigo-500"
+              className="w-full bg-surface-input border border-line-strong rounded-md px-3 py-1.5 text-ink-primary focus:outline-none focus:border-indigo-500"
             >
               <option value="home">{t('settings.startup.home')}</option>
               <option value="restore">{t('settings.startup.restore')}</option>
@@ -119,7 +119,7 @@ export default function SettingsModal({ isOpen, onClose }) {
                 }}
                 className="w-4 h-4 rounded accent-indigo-600 cursor-pointer shrink-0"
               />
-              <span className="text-[12.5px] text-slate-600 dark:text-[#bbbbbb] group-hover:text-slate-900 dark:group-hover:text-white transition-colors">
+              <span className="text-[12.5px] text-ink-secondary group-hover:text-ink-primary transition-colors">
                 {t('settings.startup.rememberWindow')}
               </span>
             </label>
@@ -130,14 +130,14 @@ export default function SettingsModal({ isOpen, onClose }) {
             )}
           </div>
 
-          <div className="h-px w-full bg-slate-200 dark:bg-[#333333]"></div>
+          <div className="h-px w-full bg-line-default"></div>
 
           {/* Morse Code Setting */}
           <div className="space-y-4">
-            <label className="font-bold block">{t('settings.audio')}</label>
+            <label className="font-bold block text-ink-primary">{t('settings.audio')}</label>
 
             <div className="grid grid-cols-[130px_1fr_40px] items-center gap-3">
-              <span className="text-slate-500 dark:text-[#999999]">{t('settings.audio.speed')}</span>
+              <span className="text-ink-secondary">{t('settings.audio.speed')}</span>
               <input
                 type="range"
                 min="5" max="40"
@@ -149,7 +149,7 @@ export default function SettingsModal({ isOpen, onClose }) {
             </div>
 
             <div className="grid grid-cols-[130px_1fr_40px] items-center gap-3">
-              <span className="text-slate-500 dark:text-[#999999]">{t('settings.audio.freq')}</span>
+              <span className="text-ink-secondary">{t('settings.audio.freq')}</span>
               <input
                 type="range"
                 min="100" max="1200" step="10"
@@ -164,10 +164,10 @@ export default function SettingsModal({ isOpen, onClose }) {
         </div>
 
         {/* Modal Footer */}
-        <div className="px-4 py-3 bg-slate-50 dark:bg-[#252526] border-t border-slate-200 dark:border-[#333333] flex justify-end gap-3">
+        <div className="px-4 py-3 bg-surface-subtle border-t border-line-default flex justify-end gap-3">
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded-md border border-slate-300 dark:border-[#555555] text-slate-600 dark:text-[#cccccc] hover:bg-slate-100 dark:hover:bg-[#333333] transition-colors text-[13px] font-medium"
+            className="px-4 py-1.5 rounded-md border border-line-strong text-ink-base hover:bg-surface-hover transition-colors text-[13px] font-medium"
           >
             {t('settings.cancel')}
           </button>

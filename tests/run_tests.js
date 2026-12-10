@@ -1,4 +1,5 @@
 import { testFontOptions } from './fonts.test.js';
+import { testThemeConfig } from './theme.test.js';
 import { testI18nReader } from './i18n_reader.test.js';
 import { testMarkersConfig } from './markers.test.js';
 import { testHighlighterLogic } from './highlighter_logic.test.js';
@@ -23,6 +24,7 @@ console.log('========================================\n');
 async function main() {
   try {
     testFontOptions();
+    testThemeConfig();
     testI18nReader();
     testMarkersConfig();
     testHighlighterLogic();

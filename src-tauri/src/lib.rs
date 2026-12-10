@@ -27,8 +27,8 @@ use webview_cleanup::{spawn_delayed_webview_cleanup, WebviewCleanupState};
 #[cfg(not(test))]
 use window_state::{
     get_remember_window_state, handle_app_exit, is_main_window_maximized,
-    set_remember_window_state, setup_main_window, show_main_window, toggle_main_window_maximize,
-    uncloak_main_window, WindowStateManager,
+    set_remember_window_state, set_window_theme_background, setup_main_window, show_main_window,
+    toggle_main_window_maximize, uncloak_main_window, WindowStateManager,
 };
 
 #[cfg(not(test))]
@@ -183,6 +183,7 @@ pub fn run() {
             toggle_main_window_maximize,
             show_main_window,
             uncloak_main_window,
+            set_window_theme_background,
             load_reading_progress,
             save_reading_progress
         ]);

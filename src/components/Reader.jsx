@@ -331,7 +331,7 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
   const paginationLabel = engineRef.current ? engineRef.current.getPaginationLabel() : '';
 
   return (
-    <div className="fixed top-[33px] inset-x-0 bottom-0 z-40 flex flex-col bg-white dark:bg-[#181818] text-slate-800 dark:text-[#cccccc] select-none">
+    <div className="fixed top-[33px] inset-x-0 bottom-0 z-40 flex flex-col bg-surface-subtle text-ink-base select-none">
       {/* Dynamic Unified Header Control Bar */}
       <ReaderHeader 
         bookData={bookData}
@@ -396,7 +396,7 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
         )}
 
         {/* Text Engine Viewer */}
-        <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-[#1c1c1c] relative overflow-hidden">
+        <div className="flex-1 flex flex-col min-w-0 bg-surface-app relative overflow-hidden">
           <div className="flex-1 relative">
             <div className={`absolute inset-0 transition-opacity duration-200 ${isTextHidden ? 'invisible pointer-events-none opacity-0 select-none' : 'visible opacity-100'}`}>
               <TxtEngine 
@@ -439,7 +439,7 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
           )}
           
           {/* Bottom Unified Status Bar */}
-          <div className="h-11 border-t border-slate-200 dark:border-[#2d2d2d] bg-slate-50/90 dark:bg-[#181818]/90 backdrop-blur px-4 flex items-center justify-between shrink-0 select-none text-[13px] text-slate-500 dark:text-[#888888]">
+          <div className="h-11 border-t border-line-default bg-surface-chrome/95 backdrop-blur px-4 flex items-center justify-between shrink-0 select-none text-[13px] text-ink-secondary">
             {/* Left Section: Document Type / Active Marker Pulse Capsule */}
             <div className="flex items-center gap-2 text-[13px] min-w-0">
               {activeMarker ? (
@@ -455,7 +455,7 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
                   </div>
                 )
               ) : (
-                <span className="flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300 truncate">
+                <span className="flex items-center gap-1.5 font-medium text-ink-base truncate">
                   {bookData.type === 'epub' ? (
                     <>
                       <BookOpen size={14} className="text-indigo-500 shrink-0" />
@@ -470,14 +470,14 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
                     <>
                       <Sparkles size={14} className="text-orange-600 dark:text-orange-400 shrink-0" />
                       <span className="text-orange-600 dark:text-orange-400">{t('reader.doc.generated')}</span>
-                      <span className="text-slate-300 dark:text-slate-700">|</span>
+                      <span className="text-line-strong">|</span>
                       <span className="truncate">{bookData.generatorConfig ? `${bookData.generatorConfig.charsPerGroup || 4} ${t('reader.chars.unit')} · ${bookData.generatorConfig.groupCount || 100} ${t('reader.groups.unit')}` : `100 ${t('reader.groups.unit')}`}</span>
                     </>
                   ) : (
                     <>
                       <FileText size={14} className="text-blue-500 shrink-0" />
                       <span>{t('reader.doc.txt')}</span>
-                      <span className="text-slate-300 dark:text-slate-700">|</span>
+                      <span className="text-line-strong">|</span>
                       <span>UTF-8</span>
                     </>
                   )}
@@ -494,15 +494,15 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
                   disabled={bookData.type === 'epub' ? (bookData.currentChapterIndex <= 0) : (bookData.currentIndex <= 0)}
                   className={`h-8 px-3.5 rounded-lg flex items-center gap-1.5 transition-colors text-[13px] font-medium ${
                     (bookData.type === 'epub' ? (bookData.currentChapterIndex > 0) : (bookData.currentIndex > 0))
-                      ? 'hover:bg-slate-200 dark:hover:bg-[#282828] text-slate-700 dark:text-[#cccccc] active:scale-95 cursor-pointer'
-                      : 'opacity-30 cursor-not-allowed text-slate-400 dark:text-slate-600'
+                      ? 'hover:bg-surface-hover text-ink-base active:scale-95 cursor-pointer'
+                      : 'opacity-30 cursor-not-allowed text-ink-muted'
                   }`}
                 >
                   <ChevronLeft size={14} /> {t('reader.prev')}
                 </button>
 
                 {paginationLabel && (
-                  <span className="font-mono text-slate-700 dark:text-[#dddddd] font-semibold text-[13px] px-3 py-1 rounded-md bg-slate-200/80 dark:bg-[#252525] border border-slate-300/60 dark:border-[#383838] shadow-2xs">
+                  <span className="font-mono text-ink-primary font-semibold text-[13px] px-3 py-1 rounded-md bg-surface-muted border border-line-strong shadow-2xs">
                     {paginationLabel}
                   </span>
                 )}
@@ -518,30 +518,30 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
                     (bookData.type === 'epub'
                       ? ((bookData.currentChapterIndex || 0) < (bookData.toc?.length || 1) - 1)
                       : (bookData.currentIndex < (bookData.siblings?.length || 1) - 1))
-                      ? 'hover:bg-slate-200 dark:hover:bg-[#282828] text-slate-700 dark:text-[#cccccc] active:scale-95 cursor-pointer'
-                      : 'opacity-30 cursor-not-allowed text-slate-400 dark:text-slate-600'
+                      ? 'hover:bg-surface-hover text-ink-base active:scale-95 cursor-pointer'
+                      : 'opacity-30 cursor-not-allowed text-ink-muted'
                   }`}
                 >
                   {t('reader.next')} <ChevronRight size={14} />
                 </button>
               </div>
             ) : (
-              <div className="font-mono text-slate-600 dark:text-slate-400 text-[13px] font-medium shrink-0">
+              <div className="font-mono text-ink-secondary text-[13px] font-medium shrink-0">
                 {t('reader.stats.totalChars', { count: totalCharCount.toLocaleString() }, `共 ${totalCharCount.toLocaleString()} 字符`)}
               </div>
             )}
 
             {/* Right Section: Keyboard Shortcuts */}
-            <div className="flex items-center gap-2.5 text-slate-500 dark:text-[#999999] text-[12.5px] shrink-0">
+            <div className="flex items-center gap-2.5 text-ink-secondary text-[12.5px] shrink-0">
               {isTraining ? (
                 <>
                   <span className="flex items-center gap-1.5">
-                    <kbd className="px-2 py-0.5 rounded bg-slate-200/90 dark:bg-[#252525] text-[11.5px] font-mono text-slate-700 dark:text-slate-300 border border-slate-300/80 dark:border-[#383838] shadow-2xs">Space</kbd>
+                    <kbd className="px-2 py-0.5 rounded bg-surface-muted text-[11.5px] font-mono text-ink-base border border-line-strong shadow-2xs">Space</kbd>
                     <span>{t('reader.shortcuts.keying', '发报')}</span>
                   </span>
-                  <span className="text-slate-300 dark:text-slate-700">·</span>
+                  <span className="text-line-strong">·</span>
                   <span className="flex items-center gap-1.5">
-                    <kbd className="px-2 py-0.5 rounded bg-slate-200/90 dark:bg-[#252525] text-[11.5px] font-mono text-slate-700 dark:text-slate-300 border border-slate-300/80 dark:border-[#383838] shadow-2xs">Enter</kbd>
+                    <kbd className="px-2 py-0.5 rounded bg-surface-muted text-[11.5px] font-mono text-ink-base border border-line-strong shadow-2xs">Enter</kbd>
                     <span>{isPlaying && !isPaused ? t('reader.pause') : isPaused ? t('reader.resume') : (t('training.start') || '开始')}</span>
                   </span>
                 </>
@@ -549,18 +549,18 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
                 (bookData.siblings && bookData.siblings.length > 1)) ? (
                 <>
                   <span className="flex items-center gap-1.5">
-                    <kbd className="px-2 py-0.5 rounded bg-slate-200/90 dark:bg-[#252525] text-[11.5px] font-mono text-slate-700 dark:text-slate-300 border border-slate-300/80 dark:border-[#383838] shadow-2xs">← / →</kbd>
+                    <kbd className="px-2 py-0.5 rounded bg-surface-muted text-[11.5px] font-mono text-ink-base border border-line-strong shadow-2xs">← / →</kbd>
                     <span>{t('reader.shortcut.flip')}</span>
                   </span>
-                  <span className="text-slate-300 dark:text-slate-700">·</span>
+                  <span className="text-line-strong">·</span>
                   <span className="flex items-center gap-1.5">
-                    <kbd className="px-2 py-0.5 rounded bg-slate-200/90 dark:bg-[#252525] text-[11.5px] font-mono text-slate-700 dark:text-slate-300 border border-slate-300/80 dark:border-[#383838] shadow-2xs">Space</kbd>
+                    <kbd className="px-2 py-0.5 rounded bg-surface-muted text-[11.5px] font-mono text-ink-base border border-line-strong shadow-2xs">Space</kbd>
                     <span>{t('reader.shortcut.play')}</span>
                   </span>
                 </>
               ) : (
-                <div className="flex items-center gap-1.5 text-slate-500 dark:text-[#999999] text-[12.5px]">
-                  <kbd className="px-2 py-0.5 rounded bg-slate-200/90 dark:bg-[#252525] text-[11.5px] font-mono text-slate-700 dark:text-slate-300 border border-slate-300/80 dark:border-[#383838] shadow-2xs">Space</kbd>
+                <div className="flex items-center gap-1.5 text-ink-secondary text-[12.5px]">
+                  <kbd className="px-2 py-0.5 rounded bg-surface-muted text-[11.5px] font-mono text-ink-base border border-line-strong shadow-2xs">Space</kbd>
                   <span>{t('reader.shortcut.playPause')}</span>
                 </div>
               )}

@@ -13,7 +13,7 @@ export default function GroupCountSelector({
 
   return (
     <div className="space-y-2">
-      <label className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+      <label className="font-bold text-ink-primary flex items-center gap-2">
         <span className="w-1.5 h-3.5 bg-orange-500 rounded-full inline-block"></span>
         {t('generator.groupCount')}
       </label>
@@ -26,7 +26,7 @@ export default function GroupCountSelector({
             className={`h-12 px-3 rounded-xl border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               !isCustomCount && groupCount === cnt
                 ? 'border-orange-400 dark:border-orange-500/60 bg-orange-50/70 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400 font-semibold shadow-xs'
-                : 'border-slate-200 dark:border-[#333333] hover:bg-slate-50 dark:hover:bg-[#252525] text-slate-600 dark:text-slate-400'
+                : 'border-line-default hover:bg-surface-hover text-ink-secondary'
             }`}
           >
             <span>{t(`generator.groupCount.${cnt}`)}</span>
@@ -39,7 +39,7 @@ export default function GroupCountSelector({
           className={`h-12 px-3 rounded-xl border flex items-center justify-between gap-1.5 transition-all cursor-pointer ${
             isCustomCount
               ? 'border-orange-400 dark:border-orange-500/60 bg-orange-50/70 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400 font-semibold shadow-xs'
-              : 'border-slate-200 dark:border-[#333333] hover:bg-slate-50 dark:hover:bg-[#252525] text-slate-600 dark:text-slate-400'
+              : 'border-line-default hover:bg-surface-hover text-ink-secondary'
           }`}
         >
           <span className="text-[16px]">{t('generator.groupLength.custom')}</span>
@@ -53,7 +53,7 @@ export default function GroupCountSelector({
               setIsCustomCount(true);
               setCustomCountInput(e.target.value);
             }}
-            className="w-16 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none text-center bg-white dark:bg-[#1a1a1a] border border-slate-300 dark:border-[#444444] rounded px-1 py-0.5 text-[16px] font-mono focus:outline-hidden"
+            className="w-16 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none text-center bg-surface-input border border-line-strong rounded px-1 py-0.5 text-[16px] font-mono text-ink-primary focus:outline-hidden"
           />
         </div>
       </div>

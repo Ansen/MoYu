@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 import { I18nProvider } from './i18n'
+import { ThemeProvider } from './theme'
 
 // 全局劫持 WebView 默认行为，打造纯原生体验
 if (typeof window !== 'undefined') {
@@ -42,8 +43,10 @@ if (typeof window !== 'undefined') {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <I18nProvider>
-      <App />
-    </I18nProvider>
+    <ThemeProvider>
+      <I18nProvider>
+        <App />
+      </I18nProvider>
+    </ThemeProvider>
   </StrictMode>,
 )

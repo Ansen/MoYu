@@ -21,12 +21,12 @@ export default function HelpModal({ isOpen, onClose }) {
     <div className="fixed top-8 inset-x-0 bottom-0 z-[9999] flex items-center justify-center p-4">
       {/* Backdrop */}
       <div 
-        className="absolute inset-0 bg-black/40 backdrop-blur-sm animate-in fade-in duration-200"
+        className="absolute inset-0 bg-backdrop backdrop-blur-sm animate-in fade-in duration-200"
         onClick={onClose}
       ></div>
 
       {/* Modal Content */}
-      <div className="relative w-full max-w-lg max-h-[85vh] flex flex-col bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-slate-200 dark:border-[#333333]">
+      <div className="relative w-full max-w-lg max-h-[85vh] flex flex-col bg-surface-card rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-line-default">
         
         {/* Header Background */}
         <div className="h-20 shrink-0 bg-gradient-to-r from-teal-500 to-emerald-600 relative flex items-center justify-between px-6">
@@ -44,7 +44,7 @@ export default function HelpModal({ isOpen, onClose }) {
         </div>
 
         {/* Scrollable Body */}
-        <div className="p-6 overflow-y-auto custom-scrollbar space-y-6 text-slate-700 dark:text-[#cccccc]">
+        <div className="p-6 overflow-y-auto custom-scrollbar space-y-6 text-ink-base">
           
           {/* 基础操作 */}
           <section>
@@ -52,7 +52,7 @@ export default function HelpModal({ isOpen, onClose }) {
               <PlayCircle size={16} />
               {t('help.core.title')}
             </h2>
-            <div className="bg-slate-50 dark:bg-[#222222] p-4 rounded-xl border border-slate-100 dark:border-[#2a2a2a] text-[13px] leading-relaxed">
+            <div className="bg-surface-subtle p-4 rounded-xl border border-line-subtle text-[13px] leading-relaxed">
               <p className="mb-2"><strong>{t('help.core.1')}</strong> {t('help.core.1.desc')}</p>
               <p className="mb-2"><strong>{t('help.core.2')}</strong> {t('help.core.2.desc')}</p>
               <p><strong>{t('help.core.3')}</strong> {t('help.core.3.desc')}</p>
@@ -65,7 +65,7 @@ export default function HelpModal({ isOpen, onClose }) {
               <Settings2 size={16} />
               {t('help.settings.title')}
             </h2>
-            <div className="bg-slate-50 dark:bg-[#222222] p-4 rounded-xl border border-slate-100 dark:border-[#2a2a2a] text-[13px] leading-relaxed">
+            <div className="bg-surface-subtle p-4 rounded-xl border border-line-subtle text-[13px] leading-relaxed">
               <p className="mb-2"><strong>{t('help.settings.1')}</strong> {t('help.settings.1.desc')}</p>
               <p className="mb-2"><strong>{t('help.settings.2')}</strong> {t('help.settings.2.desc')}</p>
               <p><strong>{t('help.settings.3')}</strong> {t('help.settings.3.desc')}</p>
@@ -78,18 +78,18 @@ export default function HelpModal({ isOpen, onClose }) {
               <Keyboard size={16} />
               {t('help.shortcuts.title')}
             </h2>
-            <div className="bg-slate-50 dark:bg-[#222222] p-4 rounded-xl border border-slate-100 dark:border-[#2a2a2a] text-[13px]">
-              <div className="flex items-center justify-between py-1.5 border-b border-slate-200 dark:border-[#333333]">
+            <div className="bg-surface-subtle p-4 rounded-xl border border-line-subtle text-[13px]">
+              <div className="flex items-center justify-between py-1.5 border-b border-line-default">
                 <span>{t('help.shortcuts.play')}</span>
-                <kbd className="px-2 py-1 bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#444] rounded shadow-sm text-xs font-mono font-bold">{t('help.shortcuts.play.key')}</kbd>
+                <kbd className="px-2 py-1 bg-surface-elevated border border-line-strong rounded shadow-sm text-xs font-mono font-bold">{t('help.shortcuts.play.key')}</kbd>
               </div>
-              <div className="flex items-center justify-between py-1.5 border-b border-slate-200 dark:border-[#333333]">
+              <div className="flex items-center justify-between py-1.5 border-b border-line-default">
                 <span>{t('help.shortcuts.prev')}</span>
-                <kbd className="px-2 py-1 bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#444] rounded shadow-sm text-xs font-mono font-bold">{t('help.shortcuts.prev.key')}</kbd>
+                <kbd className="px-2 py-1 bg-surface-elevated border border-line-strong rounded shadow-sm text-xs font-mono font-bold">{t('help.shortcuts.prev.key')}</kbd>
               </div>
-              <div className="flex items-center justify-between py-1.5 border-b border-slate-200 dark:border-[#333333]">
+              <div className="flex items-center justify-between py-1.5 border-b border-line-default">
                 <span>{t('help.shortcuts.next')}</span>
-                <kbd className="px-2 py-1 bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#444] rounded shadow-sm text-xs font-mono font-bold">{t('help.shortcuts.next.key')}</kbd>
+                <kbd className="px-2 py-1 bg-surface-elevated border border-line-strong rounded shadow-sm text-xs font-mono font-bold">{t('help.shortcuts.next.key')}</kbd>
               </div>
             </div>
           </section>

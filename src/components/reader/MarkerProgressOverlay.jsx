@@ -16,8 +16,8 @@ export default function MarkerProgressOverlay({ activeMarker, isPaused = false, 
   const activeIndex = typeof activeMarker.charIndex === 'number' ? activeMarker.charIndex : 0;
 
   const barThemeClass = isPrefix
-    ? 'border-indigo-300 dark:border-indigo-800/90 bg-indigo-50/95 dark:bg-[#181a24]'
-    : 'border-emerald-300 dark:border-emerald-800/90 bg-emerald-50/95 dark:bg-[#15201b]';
+    ? 'border-indigo-300 dark:border-indigo-800/90 bg-indigo-50/95 dark:bg-indigo-950/95'
+    : 'border-emerald-300 dark:border-emerald-800/90 bg-emerald-50/95 dark:bg-emerald-950/95';
 
   return (
     <div
@@ -55,7 +55,7 @@ export default function MarkerProgressOverlay({ activeMarker, isPaused = false, 
                 key={`${ch}-${idx}`}
                 style={style}
                 className={`min-w-[1.85rem] h-7 px-1.5 rounded-md flex items-center justify-center leading-none transition-colors duration-100 ${
-                  !isCurrent && !isDone ? 'text-slate-400 dark:text-slate-500' : ''
+                  !isCurrent && !isDone ? 'text-ink-muted' : ''
                 }`}
               >
                 {ch}
@@ -63,7 +63,7 @@ export default function MarkerProgressOverlay({ activeMarker, isPaused = false, 
             );
           }
 
-          let suffixClass = 'text-slate-400 dark:text-slate-500';
+          let suffixClass = 'text-ink-muted';
           if (isCurrent) {
             suffixClass = 'bg-emerald-600 dark:bg-emerald-500 text-white';
           } else if (isDone) {

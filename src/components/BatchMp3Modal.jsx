@@ -341,12 +341,12 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed top-8 inset-x-0 bottom-0 bg-black/40 dark:bg-black/70 z-[100] flex items-center justify-center p-4 sm:p-6 backdrop-blur-xs select-none animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-[#1e1e1e] border border-slate-300 dark:border-[#333333] rounded-2xl shadow-2xl w-[640px] max-w-[95vw] max-h-[88vh] overflow-hidden flex flex-col text-slate-800 dark:text-[#cccccc] animate-in zoom-in-95 duration-200">
+    <div className="fixed top-8 inset-x-0 bottom-0 bg-backdrop z-[100] flex items-center justify-center p-4 sm:p-6 backdrop-blur-xs select-none animate-in fade-in duration-200">
+      <div className="bg-surface-card border border-line-strong rounded-2xl shadow-2xl w-[640px] max-w-[95vw] max-h-[88vh] overflow-hidden flex flex-col text-ink-base animate-in zoom-in-95 duration-200">
 
         {/* Modal Header */}
-        <div className="shrink-0 h-12 flex items-center justify-between px-5 bg-slate-50 dark:bg-[#252526] border-b border-slate-200 dark:border-[#333333]">
-          <div className="flex items-center gap-2 font-bold text-[15.5px] text-slate-800 dark:text-[#e2e2e2]">
+        <div className="shrink-0 h-12 flex items-center justify-between px-5 bg-surface-subtle border-b border-line-default">
+          <div className="flex items-center gap-2 font-bold text-[15.5px] text-ink-primary">
             <FileAudio size={17} className="text-sky-500 dark:text-sky-400" />
             <span>{t('batchMp3.modal.title', '批量生成 MP3 音频')}</span>
           </div>
@@ -354,7 +354,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
             type="button"
             onClick={handleClose}
             disabled={isExporting}
-            className="p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-[#333333] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="p-1 rounded-md text-ink-muted hover:text-ink-primary hover:bg-surface-hover transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <X size={17} />
           </button>
@@ -369,9 +369,9 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
           >
 
           {/* 1. Source Selection */}
-          <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#252525]/70 border border-slate-200/80 dark:border-[#333333] space-y-3">
+          <div className="p-3.5 rounded-xl bg-surface-subtle border border-line-default space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2 text-[14px]">
+              <span className="font-bold text-ink-primary flex items-center gap-2 text-[14px]">
                 <span className="w-1.5 h-3.5 bg-sky-500 rounded-full inline-block" />
                 {t('batchMp3.source.title', '输入源 (.txt / .epub / 目录)')}
               </span>
@@ -383,7 +383,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12.5px] font-medium transition-all cursor-pointer disabled:opacity-50 ${
                     inputPath && inputType === 'file'
                       ? 'border-sky-400 dark:border-sky-500/60 bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                      : 'border-slate-300 dark:border-[#3d3d3d] bg-white dark:bg-[#1a1a1a] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#2d2d2d]'
+                      : 'border-line-strong bg-surface-elevated text-ink-base hover:bg-surface-hover'
                   }`}
                 >
                   <FileText size={14} />
@@ -396,7 +396,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12.5px] font-medium transition-all cursor-pointer disabled:opacity-50 ${
                     inputPath && inputType === 'folder'
                       ? 'border-sky-400 dark:border-sky-500/60 bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                      : 'border-slate-300 dark:border-[#3d3d3d] bg-white dark:bg-[#1a1a1a] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#2d2d2d]'
+                      : 'border-line-strong bg-surface-elevated text-ink-base hover:bg-surface-hover'
                   }`}
                 >
                   <FolderOpen size={14} />
@@ -407,14 +407,14 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
 
             {inputPath ? (
               <div className="space-y-2">
-                <div className="px-3 py-2 rounded-lg bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#383838] flex items-center justify-between gap-2">
+                <div className="px-3 py-2 rounded-lg bg-surface-elevated border border-line-default flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     {inputType === 'folder' ? (
                       <Folder size={15} className="text-amber-500 shrink-0" />
                     ) : (
                       <FileText size={15} className="text-sky-500 shrink-0" />
                     )}
-                    <span className="font-mono text-[12px] text-slate-700 dark:text-slate-200 truncate select-text" title={inputPath}>
+                    <span className="font-mono text-[12px] text-ink-base truncate select-text" title={inputPath}>
                       {inputPath}
                     </span>
                   </div>
@@ -434,12 +434,12 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
 
                 {/* Recursive toggle for folders (Default OFF) */}
                 {inputType === 'folder' && (
-                  <div className="flex items-center justify-between px-2 py-1 rounded-lg hover:bg-slate-100/70 dark:hover:bg-[#2c2c2c]/60 transition-colors">
+                  <div className="flex items-center justify-between px-2 py-1 rounded-lg hover:bg-surface-hover/70 transition-colors">
                     <div className="flex flex-col">
-                      <span className="text-[12.5px] font-medium text-slate-700 dark:text-slate-200">
+                      <span className="text-[12.5px] font-medium text-ink-primary">
                         {t('batchMp3.source.recursive', '递归扫描子目录')}
                       </span>
-                      <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                      <span className="text-[11px] text-ink-muted">
                         {t('batchMp3.source.recursiveDesc', '关闭时仅转换所选目录顶层文件')}
                       </span>
                     </div>
@@ -450,7 +450,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                       disabled={isExporting || isScanning}
                       onClick={handleToggleRecursive}
                       className={`h-5 w-9 shrink-0 rounded-full transition-colors relative cursor-pointer disabled:opacity-50 ${
-                        recursive ? 'bg-sky-600 dark:bg-sky-500' : 'bg-slate-300 dark:bg-[#444444]'
+                        recursive ? 'bg-sky-600 dark:bg-sky-500' : 'bg-surface-active'
                       }`}
                     >
                       <span
@@ -464,15 +464,15 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
 
                 {/* Page/Chapter or File Index Range Selector */}
                 {rangeInfo && (
-                  <div className="p-2.5 rounded-lg bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#383838] space-y-1.5">
+                  <div className="p-2.5 rounded-lg bg-surface-elevated border border-line-default space-y-1.5">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-2">
-                        <span className="text-[12.5px] font-medium text-slate-700 dark:text-slate-200">
+                        <span className="text-[12.5px] font-medium text-ink-primary">
                           {rangeInfo.mode === 'chapter'
                             ? t('batchMp3.range.chapterTitle', '页码 / 章节范围')
                             : t('batchMp3.range.fileTitle', '文件序号范围')}
                         </span>
-                        <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#282828] text-slate-500 dark:text-slate-400">
+                        <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-surface-muted text-ink-secondary">
                           {rangeInfo.error
                             ? (isEn ? 'Invalid' : '格式有误')
                             : `${rangeInfo.indices.length} / ${rangeInfo.totalCount}`}
@@ -489,10 +489,10 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                             setExportResult(null);
                           }}
                           placeholder={t('batchMp3.range.placeholder', '留空导出全部，如 1-10, 15')}
-                          className={`w-48 sm:w-52 h-7 px-2.5 text-[12px] font-mono rounded-md bg-slate-50 dark:bg-[#252525] border focus:outline-hidden text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-[#666666] ${
+                          className={`w-48 sm:w-52 h-7 px-2.5 text-[12px] font-mono rounded-md bg-surface-input border focus:outline-hidden text-ink-primary placeholder-ink-muted ${
                             rangeInfo.error
                               ? 'border-rose-400 dark:border-rose-500/70 focus:border-rose-500'
-                              : 'border-slate-300 dark:border-[#444444] focus:border-sky-500'
+                              : 'border-line-strong focus:border-sky-500'
                           }`}
                         />
                         {rangeInput.trim() && (
@@ -503,7 +503,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                               setRangeInput('');
                               setExportResult(null);
                             }}
-                            className="h-7 px-2 rounded-md border border-slate-300 dark:border-[#444444] bg-slate-50 dark:bg-[#252525] text-[11.5px] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#333333] cursor-pointer transition-colors shrink-0"
+                            className="h-7 px-2 rounded-md border border-line-strong bg-surface-input text-[11.5px] text-ink-base hover:bg-surface-hover cursor-pointer transition-colors shrink-0"
                           >
                             {t('batchMp3.range.all', '全部')}
                           </button>
@@ -520,7 +520,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                 )}
               </div>
             ) : (
-              <div className="px-3 py-3 rounded-lg border border-dashed border-slate-300 dark:border-[#3d3d3d] text-center text-[12.5px] text-slate-400 dark:text-slate-500">
+              <div className="px-3 py-3 rounded-lg border border-dashed border-line-strong text-center text-[12.5px] text-ink-muted">
                 {t('batchMp3.source.empty', '请选择单个 .txt / .epub 文件，或包含它们的目录')}
               </div>
             )}
@@ -533,25 +533,25 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
           </div>
 
           {/* 2. Audio & Morse Settings */}
-          <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#252525]/70 border border-slate-200/80 dark:border-[#333333] space-y-3">
-            <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2 text-[14px]">
+          <div className="p-3.5 rounded-xl bg-surface-subtle border border-line-default space-y-3">
+            <span className="font-bold text-ink-primary flex items-center gap-2 text-[14px]">
               <span className="w-1.5 h-3.5 bg-indigo-500 rounded-full inline-block" />
               {t('batchMp3.params.title', '音频与电码参数')}
             </span>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* WPM Speed Stepper */}
-              <div className="flex items-center justify-between p-2.5 rounded-lg bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#383838]">
-                <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-slate-700 dark:text-slate-300">
+              <div className="flex items-center justify-between p-2.5 rounded-lg bg-surface-elevated border border-line-default">
+                <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-ink-base">
                   <Activity size={14} className="text-indigo-500 shrink-0" />
                   {t('batchMp3.params.wpm', '发报速度 (WPM)')}
                 </span>
-                <div className="flex items-center bg-slate-50 dark:bg-[#252525] border border-slate-300 dark:border-[#444444] rounded-lg overflow-hidden h-7">
+                <div className="flex items-center bg-surface-input border border-line-strong rounded-lg overflow-hidden h-7">
                   <button
                     type="button"
                     disabled={isExporting}
                     onClick={() => setWpm((v) => Math.max(5, v - 1))}
-                    className="w-6 h-full flex items-center justify-center text-slate-500 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#333333] cursor-pointer disabled:opacity-40"
+                    className="w-6 h-full flex items-center justify-center text-ink-secondary hover:bg-surface-hover cursor-pointer disabled:opacity-40"
                   >
                     <Minus size={11} />
                   </button>
@@ -562,13 +562,13 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                     disabled={isExporting}
                     value={wpm}
                     onChange={(e) => setWpm(Math.max(5, Math.min(60, Number(e.target.value) || 20)))}
-                    className="w-9 text-[12.5px] font-bold font-mono text-center bg-transparent focus:outline-hidden text-slate-800 dark:text-slate-100 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    className="w-9 text-[12.5px] font-bold font-mono text-center bg-transparent focus:outline-hidden text-ink-primary [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   />
                   <button
                     type="button"
                     disabled={isExporting}
                     onClick={() => setWpm((v) => Math.min(60, v + 1))}
-                    className="w-6 h-full flex items-center justify-center text-slate-500 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#333333] cursor-pointer disabled:opacity-40"
+                    className="w-6 h-full flex items-center justify-center text-ink-secondary hover:bg-surface-hover cursor-pointer disabled:opacity-40"
                   >
                     <Plus size={11} />
                   </button>
@@ -576,17 +576,17 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
               </div>
 
               {/* Tone Frequency Stepper */}
-              <div className="flex items-center justify-between p-2.5 rounded-lg bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#383838]">
-                <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-slate-700 dark:text-slate-300">
+              <div className="flex items-center justify-between p-2.5 rounded-lg bg-surface-elevated border border-line-default">
+                <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-ink-base">
                   <Music size={14} className="text-indigo-500 shrink-0" />
                   {t('batchMp3.params.freq', '音调频率 (Hz)')}
                 </span>
-                <div className="flex items-center bg-slate-50 dark:bg-[#252525] border border-slate-300 dark:border-[#444444] rounded-lg overflow-hidden h-7">
+                <div className="flex items-center bg-surface-input border border-line-strong rounded-lg overflow-hidden h-7">
                   <button
                     type="button"
                     disabled={isExporting}
                     onClick={() => setFreq((v) => Math.max(100, v - 20))}
-                    className="w-6 h-full flex items-center justify-center text-slate-500 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#333333] cursor-pointer disabled:opacity-40"
+                    className="w-6 h-full flex items-center justify-center text-ink-secondary hover:bg-surface-hover cursor-pointer disabled:opacity-40"
                   >
                     <Minus size={11} />
                   </button>
@@ -598,13 +598,13 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                     disabled={isExporting}
                     value={freq}
                     onChange={(e) => setFreq(Math.max(100, Math.min(1500, Number(e.target.value) || 400)))}
-                    className="w-11 text-[12.5px] font-bold font-mono text-center bg-transparent focus:outline-hidden text-slate-800 dark:text-slate-100 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    className="w-11 text-[12.5px] font-bold font-mono text-center bg-transparent focus:outline-hidden text-ink-primary [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   />
                   <button
                     type="button"
                     disabled={isExporting}
                     onClick={() => setFreq((v) => Math.min(1500, v + 20))}
-                    className="w-6 h-full flex items-center justify-center text-slate-500 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#333333] cursor-pointer disabled:opacity-40"
+                    className="w-6 h-full flex items-center justify-center text-ink-secondary hover:bg-surface-hover cursor-pointer disabled:opacity-40"
                   >
                     <Plus size={11} />
                   </button>
@@ -612,11 +612,11 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
               </div>
 
               {/* Number Mode Pills */}
-              <div className="flex items-center justify-between p-2.5 rounded-lg bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#383838] gap-2">
-                <span className="text-[12.5px] font-medium text-slate-700 dark:text-slate-300 shrink-0">
+              <div className="flex items-center justify-between p-2.5 rounded-lg bg-surface-elevated border border-line-default gap-2">
+                <span className="text-[12.5px] font-medium text-ink-base shrink-0">
                   {t('batchMp3.params.numberMode', '数码模式')}
                 </span>
-                <div className="flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-[#262626] border border-slate-200/80 dark:border-[#363636]">
+                <div className="flex items-center p-0.5 rounded-lg bg-surface-muted border border-line-default">
                   {[
                     { id: 'long', label: t('reader.number.long', '长码') },
                     { id: 'short5', label: t('reader.number.short5', '五字短码') },
@@ -629,8 +629,8 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                       onClick={() => setNumberMode(item.id)}
                       className={`px-2 py-0.5 rounded-md text-[11.5px] transition-all cursor-pointer disabled:opacity-50 ${
                         numberMode === item.id
-                          ? 'bg-white dark:bg-[#383838] text-indigo-600 dark:text-indigo-300 font-semibold shadow-2xs'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                          ? 'bg-surface-elevated text-indigo-600 dark:text-indigo-300 font-semibold shadow-2xs'
+                          : 'text-ink-secondary hover:text-ink-primary'
                       }`}
                     >
                       {item.label}
@@ -640,11 +640,11 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
               </div>
 
               {/* Bitrate Pills */}
-              <div className="flex items-center justify-between p-2.5 rounded-lg bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#383838] gap-2">
-                <span className="text-[12.5px] font-medium text-slate-700 dark:text-slate-300 shrink-0">
+              <div className="flex items-center justify-between p-2.5 rounded-lg bg-surface-elevated border border-line-default gap-2">
+                <span className="text-[12.5px] font-medium text-ink-base shrink-0">
                   {t('batchMp3.params.bitrate', 'MP3 比特率')}
                 </span>
-                <div className="flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-[#262626] border border-slate-200/80 dark:border-[#363636]">
+                <div className="flex items-center p-0.5 rounded-lg bg-surface-muted border border-line-default">
                   {[64, 96, 128].map((kbps) => (
                     <button
                       key={kbps}
@@ -653,8 +653,8 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                       onClick={() => setBitrateKbps(kbps)}
                       className={`px-2 py-0.5 rounded-md text-[11.5px] font-mono transition-all cursor-pointer disabled:opacity-50 ${
                         bitrateKbps === kbps
-                          ? 'bg-white dark:bg-[#383838] text-sky-600 dark:text-sky-300 font-semibold shadow-2xs'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                          ? 'bg-surface-elevated text-sky-600 dark:text-sky-300 font-semibold shadow-2xs'
+                          : 'text-ink-secondary hover:text-ink-primary'
                       }`}
                     >
                       {kbps}k
@@ -665,7 +665,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
             </div>
 
             {/* Markers & LRC row */}
-            <div className="p-2.5 rounded-lg bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#383838] space-y-2.5">
+            <div className="p-2.5 rounded-lg bg-surface-elevated border border-line-default space-y-2.5">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
@@ -675,36 +675,36 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                     onChange={(e) => setEnableMarkers(e.target.checked)}
                     className="w-4 h-4 rounded accent-indigo-600 cursor-pointer"
                   />
-                  <span className="text-[12.5px] font-medium text-slate-700 dark:text-slate-300">
+                  <span className="text-[12.5px] font-medium text-ink-base">
                     {t('batchMp3.params.markers', '包含起止符')}
                   </span>
                 </label>
 
                 {enableMarkers && (
                   <div className="flex items-center gap-2 text-[12px]">
-                    <span className="text-slate-500 dark:text-slate-400">{t('batchMp3.params.prefix', '报头符')}</span>
+                    <span className="text-ink-secondary">{t('batchMp3.params.prefix', '报头符')}</span>
                     <input
                       type="text"
                       disabled={isExporting}
                       value={prefixMarker}
                       onChange={(e) => setPrefixMarker(e.target.value)}
                       placeholder="==="
-                      className="w-20 h-6.5 px-2 text-[12px] font-mono rounded-md bg-slate-50 dark:bg-[#252525] border border-slate-300 dark:border-[#444444] text-slate-800 dark:text-slate-100 focus:outline-hidden focus:border-indigo-500"
+                      className="w-20 h-6.5 px-2 text-[12px] font-mono rounded-md bg-surface-input border border-line-strong text-ink-primary focus:outline-hidden focus:border-indigo-500"
                     />
-                    <span className="text-slate-500 dark:text-slate-400">{t('batchMp3.params.suffix', '报尾符')}</span>
+                    <span className="text-ink-secondary">{t('batchMp3.params.suffix', '报尾符')}</span>
                     <input
                       type="text"
                       disabled={isExporting}
                       value={suffixMarker}
                       onChange={(e) => setSuffixMarker(e.target.value)}
                       placeholder="iii"
-                      className="w-20 h-6.5 px-2 text-[12px] font-mono rounded-md bg-slate-50 dark:bg-[#252525] border border-slate-300 dark:border-[#444444] text-slate-800 dark:text-slate-100 focus:outline-hidden focus:border-indigo-500"
+                      className="w-20 h-6.5 px-2 text-[12px] font-mono rounded-md bg-surface-input border border-line-strong text-ink-primary focus:outline-hidden focus:border-indigo-500"
                     />
                   </div>
                 )}
               </div>
 
-              <div className="pt-2 border-t border-slate-100 dark:border-[#2d2d2d]">
+              <div className="pt-2 border-t border-line-subtle">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -713,7 +713,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                     onChange={(e) => setIncludeLrc(e.target.checked)}
                     className="w-4 h-4 rounded accent-sky-600 cursor-pointer"
                   />
-                  <span className="text-[12.5px] font-medium text-slate-700 dark:text-slate-300">
+                  <span className="text-[12.5px] font-medium text-ink-base">
                     {t('batchMp3.params.includeLrc', '同步生成同名 .lrc 歌词文件')}
                   </span>
                 </label>
@@ -722,16 +722,16 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
           </div>
 
           {/* 3. Output Folder & Filename Preview */}
-          <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#252525]/70 border border-slate-200/80 dark:border-[#333333] space-y-2.5">
-            <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2 text-[14px]">
+          <div className="p-3.5 rounded-xl bg-surface-subtle border border-line-default space-y-2.5">
+            <span className="font-bold text-ink-primary flex items-center gap-2 text-[14px]">
               <span className="w-1.5 h-3.5 bg-emerald-500 rounded-full inline-block" />
               {t('batchMp3.output.title', '输出目录与命名预览')}
             </span>
 
             <div className="flex items-center gap-2">
-              <div className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-white dark:bg-[#1a1a1a] border border-slate-300 dark:border-[#3d3d3d] flex items-center gap-2">
+              <div className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-surface-elevated border border-line-strong flex items-center gap-2">
                 <FolderOutput size={14} className="text-emerald-500 shrink-0" />
-                <span className={`font-mono text-[12px] truncate select-text ${outputDir ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400 dark:text-slate-500'}`} title={outputDir}>
+                <span className={`font-mono text-[12px] truncate select-text ${outputDir ? 'text-ink-primary' : 'text-ink-muted'}`} title={outputDir}>
                   {outputDir || t('batchMp3.output.placeholder', '默认与输入同级目录，或点击右侧选择...')}
                 </span>
               </div>
@@ -739,19 +739,19 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                 type="button"
                 onClick={handlePickOutputDir}
                 disabled={isExporting}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#3d3d3d] bg-white dark:bg-[#1a1a1a] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#2d2d2d] text-[12.5px] font-medium transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                className="px-3 py-1.5 rounded-lg border border-line-strong bg-surface-elevated text-ink-base hover:bg-surface-hover text-[12.5px] font-medium transition-colors cursor-pointer shrink-0 disabled:opacity-50"
               >
                 {outputDir ? t('batchMp3.output.change', '更改目录') : t('batchMp3.output.pick', '选择目录')}
               </button>
             </div>
 
             {previewFilenames.length > 0 && (
-              <div className="px-3 py-2 rounded-lg bg-slate-100/80 dark:bg-[#1a1a1a]/90 border border-slate-200/70 dark:border-[#333333] space-y-1">
-                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+              <div className="px-3 py-2 rounded-lg bg-surface-input border border-line-default space-y-1">
+                <div className="text-[11px] font-semibold text-ink-secondary uppercase tracking-wider">
                   {t('batchMp3.preview.label', '输出命名示例')}
                 </div>
                 {previewFilenames.map((name, idx) => (
-                  <div key={idx} className="font-mono text-[12px] text-slate-700 dark:text-slate-300 truncate">
+                  <div key={idx} className="font-mono text-[12px] text-ink-base truncate">
                     • {name}
                   </div>
                 ))}
@@ -763,17 +763,17 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
 
           {/* Settings Lock Overlay during Export */}
           {isExporting && (
-            <div className="absolute inset-0 z-20 bg-white/70 dark:bg-[#161616]/80 backdrop-blur-[2px] flex items-center justify-center p-6 animate-in fade-in duration-150">
-              <div className="max-w-sm w-full p-5 rounded-2xl bg-white/95 dark:bg-[#232323]/95 border border-slate-200 dark:border-[#3a3a3a] shadow-xl flex flex-col items-center text-center gap-3">
+            <div className="absolute inset-0 z-20 bg-surface-app/75 backdrop-blur-[2px] flex items-center justify-center p-6 animate-in fade-in duration-150">
+              <div className="max-w-sm w-full p-5 rounded-2xl bg-surface-popover/95 border border-line-strong shadow-xl flex flex-col items-center text-center gap-3">
                 <div className="w-11 h-11 rounded-full bg-sky-50 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-500/30 flex items-center justify-center text-sky-600 dark:text-sky-400 relative">
                   <Loader2 size={22} className="animate-spin" />
-                  <Lock size={11} className="absolute -bottom-0.5 -right-0.5 bg-white dark:bg-[#232323] rounded-full p-0.5 text-slate-500 dark:text-slate-400" />
+                  <Lock size={11} className="absolute -bottom-0.5 -right-0.5 bg-surface-popover rounded-full p-0.5 text-ink-secondary" />
                 </div>
                 <div className="space-y-1">
-                  <div className="font-bold text-[14.5px] text-slate-800 dark:text-slate-100">
+                  <div className="font-bold text-[14.5px] text-ink-primary">
                     {t('batchMp3.exporting.lockedTitle', '正在批量导出 MP3 音频')}
                   </div>
-                  <p className="text-[12px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  <p className="text-[12px] text-ink-secondary leading-relaxed">
                     {t('batchMp3.exporting.lockedDesc', '导出过程中已锁定参数设置，如需修改请先点击下方「停止导出」')}
                   </p>
                 </div>
@@ -789,7 +789,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
 
         {/* Docked Progress & Result Area (Always visible above footer, never hidden by scroll) */}
         {((isExporting || progress) && !exportResult || exportError || exportResult) && (
-          <div className="shrink-0 px-4 py-3 border-t border-slate-200 dark:border-[#333333] bg-slate-50/90 dark:bg-[#222222] space-y-2">
+          <div className="shrink-0 px-4 py-3 border-t border-line-default bg-surface-subtle space-y-2">
             {(isExporting || progress) && !exportResult && (
               <div className="p-3 rounded-xl bg-sky-50/80 dark:bg-sky-950/35 border border-sky-200/80 dark:border-sky-800/50 space-y-1.5">
                 <div className="flex items-center justify-between text-[12.5px]">
@@ -807,7 +807,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                     style={{ width: `${Math.min(100, progress?.percent ?? 0)}%` }}
                   />
                 </div>
-                <div className="flex items-center justify-between text-[11.5px] text-slate-500 dark:text-slate-400">
+                <div className="flex items-center justify-between text-[11.5px] text-ink-secondary">
                   <span>
                     {isEn
                       ? `File ${progress?.fileIndex || 0} / ${progress?.totalFiles || sources.length}`
@@ -829,9 +829,9 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
             )}
 
             {exportResult && (
-              <div className="p-3 rounded-xl bg-white dark:bg-[#1a1a1a] border border-slate-200 dark:border-[#383838] space-y-2">
+              <div className="p-3 rounded-xl bg-surface-elevated border border-line-default space-y-2">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2 font-bold text-[13.5px] text-slate-800 dark:text-slate-100">
+                  <div className="flex items-center gap-2 font-bold text-[13.5px] text-ink-primary">
                     {exportResult.cancelled ? (
                       <AlertTriangle size={16} className="text-amber-500" />
                     ) : (
@@ -861,7 +861,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                 </div>
 
                 {(exportResult.skipped.length > 0 || exportResult.failed.length > 0) && (
-                  <div className="max-h-24 overflow-y-auto custom-scrollbar space-y-1 text-[11.5px] bg-slate-50 dark:bg-[#232323] p-2 rounded-lg border border-slate-200 dark:border-[#333333]">
+                  <div className="max-h-24 overflow-y-auto custom-scrollbar space-y-1 text-[11.5px] bg-surface-subtle p-2 rounded-lg border border-line-default">
                     {exportResult.failed.map((f, idx) => (
                       <div key={`fail-${idx}`} className="flex items-start gap-1.5 text-rose-600 dark:text-rose-400">
                         <XCircle size={13} className="shrink-0 mt-0.5" />
@@ -882,12 +882,12 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
         )}
 
         {/* Modal Footer */}
-        <div className="shrink-0 px-5 py-3 bg-slate-50 dark:bg-[#252526] border-t border-slate-200 dark:border-[#333333] flex items-center justify-between gap-3">
+        <div className="shrink-0 px-5 py-3 bg-surface-subtle border-t border-line-default flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={handleClose}
             disabled={isExporting}
-            className="px-4 py-2 rounded-xl border border-slate-300 dark:border-[#444444] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#333333] transition-colors text-[13px] font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="px-4 py-2 rounded-xl border border-line-strong text-ink-base hover:bg-surface-hover transition-colors text-[13px] font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {exportResult ? t('batchMp3.btn.done', '完成') : t('generator.btn.cancel', '取消')}
           </button>
@@ -909,7 +909,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                 disabled={sources.length === 0 || isScanning || Boolean(rangeInfo?.error) || (rangeInfo && rangeInfo.indices.length === 0)}
                 className={`px-5 py-2 rounded-xl text-[13.5px] font-medium flex items-center gap-1.5 shadow-xs transition-all ${
                   sources.length === 0 || isScanning || Boolean(rangeInfo?.error) || (rangeInfo && rangeInfo.indices.length === 0)
-                    ? 'bg-slate-200 dark:bg-[#333333] text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                    ? 'bg-surface-muted text-ink-muted cursor-not-allowed'
                     : 'bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-600 text-white cursor-pointer hover:shadow-md'
                 }`}
               >

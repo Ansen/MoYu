@@ -1,6 +1,7 @@
-import React, { useRef, useEffect, useState, useCallback } from 'react';
+import React, { useRef, useEffect, useCallback } from 'react';
 import audioPlayer from '../../utils/audioPlayer';
 import { useI18n } from '../../i18n';
+import { useTheme } from '../../theme';
 
 /**
  * 60FPS 双轨示波器 Canvas 组件 (MorseTimelineCanvas)
@@ -26,6 +27,7 @@ export default function MorseTimelineCanvas({
   windowDurationMs = 8000
 }) {
   const { t } = useI18n();
+  const { palette: colors } = useTheme();
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const canvasDimensionsRef = useRef({ width: 0, height: 0, dpr: 1 });
@@ -44,22 +46,6 @@ export default function MorseTimelineCanvas({
     curDownTimestamp: 0
   });
 
-  // 监听主题变化
-  const [isDark, setIsDark] = useState(() => {
-    return typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
-  });
-
-  useEffect(() => {
-    const observer = new MutationObserver(() => {
-      const dark = document.documentElement.classList.contains('dark');
-      setIsDark(dark);
-    });
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    return () => observer.disconnect();
-  }, []);
-
-  // 检查当前是否有未抬起的按键（向下兼容直接传数组 prop 场景）
-  const activeEventsSnapshot = userEventsRef ? (userEventsRef.current || []) : userEvents;
   const lastEvent = activeEventsSnapshot.length > 0 ? activeEventsSnapshot[activeEventsSnapshot.length - 1] : null;
   const isPressing = !userEventsRef && lastEvent && (lastEvent.state || '').toUpperCase() === 'DOWN';
 
@@ -106,30 +92,7 @@ export default function MorseTimelineCanvas({
     ctx.save();
     ctx.scale(dpr, dpr);
 
-    // 色板配置 (Theme Palette)
-    const colors = isDark ? {
-      bg: '#121212',
-      grid: '#222222',
-      divider: '#2a2a2a',
-      playhead: '#38bdf8',
-      playheadGlow: 'rgba(56, 189, 248, 0.35)',
-      targetPulse: '#06b6d4',
-      userPulseGood: '#10b981',
-      userPulseActive: '#34d399',
-      placeholder: '#282828'
-    } : {
-      bg: '#f8fafc',
-      grid: '#e2e8f0',
-      divider: '#cbd5e1',
-      playhead: '#2563eb',
-      playheadGlow: 'rgba(37, 99, 235, 0.25)',
-      targetPulse: '#4338ca',
-      userPulseGood: '#059669',
-      userPulseActive: '#10b981',
-      placeholder: '#e2e8f0'
-    };
-
-    // 1. 高速清屏填充
+    // 1. 高速清屏填充 (色板由统一主题配置 ThemeProvider 注入)
     ctx.fillStyle = colors.bg;
     ctx.fillRect(0, 0, width, currentH);
 
@@ -345,7 +308,7 @@ export default function MorseTimelineCanvas({
     ctx.fill();
 
     ctx.restore();
-  }, [targetTimeline, isPlaying, isFinished, mode, playheadPosition, windowDurationMs, isDark, t]);
+  }, [targetTimeline, isPlaying, isFinished, mode, playheadPosition, windowDurationMs, colors, t]);
 
   // 自驱 60FPS 动画引擎：在播放中或按压中直接由 Canvas RAF 循环驱动，彻底解耦 React 父树重渲染！
   useEffect(() => {
@@ -374,7 +337,7 @@ export default function MorseTimelineCanvas({
   }, [isPlaying, isPaused, isPressing, currentTime, eventsResetVersion, drawAtTime]);
 
   return (
-    <div ref={containerRef} className="w-full relative overflow-hidden rounded-lg border border-slate-200 dark:border-[#2b2b2b] shadow-2xs bg-slate-50 dark:bg-[#121212]">
+    <div ref={containerRef} className="w-full relative overflow-hidden rounded-lg border border-line-default shadow-2xs bg-surface-chrome">
       <canvas 
         ref={canvasRef} 
         style={{ width: '100%', height: `${height}px`, display: 'block' }} 

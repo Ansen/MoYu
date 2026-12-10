@@ -69,11 +69,11 @@ const KeyIndicatorButton = React.memo(function KeyIndicatorButton({
       className={`h-7 w-[64px] px-2 rounded-md font-mono text-[12px] font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-2xs whitespace-nowrap shrink-0 cursor-pointer select-none active:scale-95 ${
         activeIsKeyDown 
           ? 'bg-emerald-500 text-white shadow-emerald-500/30' 
-          : 'bg-slate-200/80 dark:bg-[#252525] text-slate-600 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-[#303030]'
+          : 'bg-surface-muted text-ink-base hover:bg-surface-active'
       }`}
       title={activeIsKeyDown ? t('training.scope.keyDown', '电键按下 (支持长按发报)') : t('training.scope.keyUp', '电键待命 (点击或长按可虚拟发报)')}
     >
-      <span className={`w-2 h-2 rounded-full shrink-0 ${activeIsKeyDown ? 'bg-white animate-ping' : 'bg-slate-400 dark:bg-slate-500'}`} />
+      <span className={`w-2 h-2 rounded-full shrink-0 ${activeIsKeyDown ? 'bg-white animate-ping' : 'bg-ink-muted'}`} />
       <span className="font-mono text-[12px] tabular-nums">
         {activePressDuration > 0 ? `${activePressDuration}ms` : '--'}
       </span>
@@ -126,7 +126,7 @@ function TrainingScopePanel({
   const isEn = lang === 'en';
 
   return (
-    <div className="relative border-t border-slate-200 dark:border-[#282828] bg-slate-50/95 dark:bg-[#161616]/95 backdrop-blur-md shrink-0 transition-all select-none">
+    <div className="relative border-t border-line-default bg-surface-chrome/95 backdrop-blur-md shrink-0 transition-all select-none">
       
       {/* 友好模式状态浮动胶囊通知 (不推挤阅读器正文排版，零抖动) */}
       {modeNotice && (
@@ -163,7 +163,7 @@ function TrainingScopePanel({
       )}
 
       {/* 示波器顶栏轻量控制条: 适度放大字号与热区，兼顾全年龄段清晰可读与专业仪器精致感 */}
-      <div className="h-9.5 px-3 sm:px-4 flex items-center justify-between text-[12px] border-b border-slate-200/50 dark:border-[#222222] whitespace-nowrap overflow-x-auto overflow-y-hidden custom-scrollbar select-none gap-2">
+      <div className="h-9.5 px-3 sm:px-4 flex items-center justify-between text-[12px] border-b border-line-subtle whitespace-nowrap overflow-x-auto overflow-y-hidden custom-scrollbar select-none gap-2">
         
         {/* 左侧：电键指示灯(支持触控打键)、硬件/键盘模式徽章、手键/自动键切换、模式胶囊、侧音频率微调 */}
         <div className="flex items-center gap-2 shrink-0">
@@ -195,7 +195,7 @@ function TrainingScopePanel({
                 ? isSerialConnected
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-700/80 shadow-2xs'
                   : 'bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700/80 shadow-2xs'
-                : 'bg-slate-200/80 dark:bg-[#252525] border-slate-300/60 dark:border-[#333333] text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                : 'bg-surface-muted border-line-default text-ink-base hover:text-ink-primary'
             }`}
             title={
               inputDevice === 'ch552g'
@@ -232,14 +232,14 @@ function TrainingScopePanel({
           </button>
 
           {/* 电键模式切换胶囊: 手键 (直键) ↔ 自动键 (双桨) */}
-          <div className="flex items-center bg-slate-200/80 dark:bg-[#222222] p-0.5 rounded-lg border border-slate-300/60 dark:border-[#333333] shrink-0 h-7 text-[12px]">
+          <div className="flex items-center bg-surface-muted p-0.5 rounded-lg border border-line-default shrink-0 h-7 text-[12px]">
             <button
               type="button"
               onClick={() => setKeyType?.('straight')}
               className={`h-full px-2 rounded-md flex items-center justify-center font-medium transition-colors cursor-pointer select-none ${
                 keyType === 'straight'
-                  ? 'bg-white dark:bg-[#181818] text-indigo-600 dark:text-indigo-400 font-semibold shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-surface-elevated text-indigo-600 dark:text-indigo-400 font-semibold shadow-2xs'
+                  : 'text-ink-secondary hover:text-ink-primary'
               }`}
               title={t('training.scope.keyTypeStraightTooltip', '手键模式（直键/大二芯）：单触点发报，忽略 P15 引脚防短路误触')}
             >
@@ -250,8 +250,8 @@ function TrainingScopePanel({
               onClick={() => setKeyType?.('paddle')}
               className={`h-full px-2 rounded-md flex items-center justify-center font-medium transition-colors cursor-pointer select-none ${
                 keyType === 'paddle'
-                  ? 'bg-white dark:bg-[#181818] text-indigo-600 dark:text-indigo-400 font-semibold shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-surface-elevated text-indigo-600 dark:text-indigo-400 font-semibold shadow-2xs'
+                  : 'text-ink-secondary hover:text-ink-primary'
               }`}
               title={t('training.scope.keyTypePaddleTooltip', '自动键模式（双桨/大三芯）：支持点划双触点独立采集')}
             >
@@ -262,7 +262,7 @@ function TrainingScopePanel({
               <button
                 type="button"
                 onClick={() => setPaddleReverse?.((prev) => !prev)}
-                className="h-full px-2 border-l border-slate-300/80 dark:border-[#333333] ml-0.5 flex items-center justify-center font-mono text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer select-none"
+                className="h-full px-2 border-l border-line-strong ml-0.5 flex items-center justify-center font-mono text-[11px] font-semibold text-ink-base hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer select-none"
                 title={paddleReverse 
                   ? t('training.scope.paddleReverseTooltip', '自动键极性反转：P14=点(Dit) / P15=划(Dah) [点击切换为标准]') 
                   : t('training.scope.paddleNormalTooltip', '自动键标准极性：P14=划(Dah) / P15=点(Dit) [点击切换为反转]')}
@@ -273,13 +273,13 @@ function TrainingScopePanel({
           </div>
 
           {/* 模式选择胶囊 (纯图标切换: 实时 / 盲跟 / 静音) */}
-          <div className="flex items-center bg-slate-200/80 dark:bg-[#222222] p-0.5 rounded-lg border border-slate-300/60 dark:border-[#333333] shrink-0 h-7">
+          <div className="flex items-center bg-surface-muted p-0.5 rounded-lg border border-line-default shrink-0 h-7">
             <button
               onClick={() => setTrainingMode('live')}
               className={`h-full px-2 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                 trainingMode === 'live'
-                  ? 'bg-white dark:bg-[#181818] text-indigo-600 dark:text-indigo-400 shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-surface-elevated text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                  : 'text-ink-secondary hover:text-ink-primary'
               }`}
               title={t('training.scope.modeLive', '实时模式：听发同步，完整展示系统电码波形')}
             >
@@ -289,8 +289,8 @@ function TrainingScopePanel({
               onClick={() => setTrainingMode('blind')}
               className={`h-full px-2 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                 trainingMode === 'blind'
-                  ? 'bg-white dark:bg-[#181818] text-indigo-600 dark:text-indigo-400 shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-surface-elevated text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                  : 'text-ink-secondary hover:text-ink-primary'
               }`}
               title={t('training.scope.modeBlind', '盲跟模式：隐藏系统电码波形，盲听跟发')}
             >
@@ -300,8 +300,8 @@ function TrainingScopePanel({
               onClick={() => setTrainingMode(trainingMode === 'silent' ? 'live' : 'silent')}
               className={`h-full px-2 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                 trainingMode === 'silent'
-                  ? 'bg-white dark:bg-[#181818] text-indigo-600 dark:text-indigo-400 shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-surface-elevated text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                  : 'text-ink-secondary hover:text-ink-primary'
               }`}
               title={trainingMode === 'silent' ? t('training.scope.modeSilentRestore', '伴听已静音：点击恢复播放') : t('training.scope.modeSilent', '静音模式：仅保留自身侧音，静音系统伴听')}
             >
@@ -310,14 +310,14 @@ function TrainingScopePanel({
           </div>
 
           {/* 示波器走纸视角模式: 走纸 (右侧 85%) ↔ 前瞻 (左侧 20%) */}
-          <div className="flex items-center bg-slate-200/80 dark:bg-[#222222] p-0.5 rounded-lg border border-slate-300/60 dark:border-[#333333] shrink-0 h-7 text-[12px]">
+          <div className="flex items-center bg-surface-muted p-0.5 rounded-lg border border-line-default shrink-0 h-7 text-[12px]">
             <button
               type="button"
               onClick={() => setPlayheadPosition?.('right')}
               className={`h-full px-2 rounded-md flex items-center justify-center font-medium transition-colors cursor-pointer select-none ${
                 playheadPosition === 'right'
-                  ? 'bg-white dark:bg-[#181818] text-indigo-600 dark:text-indigo-400 font-semibold shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-surface-elevated text-indigo-600 dark:text-indigo-400 font-semibold shadow-2xs'
+                  : 'text-ink-secondary hover:text-ink-primary'
               }`}
               title={t('training.scope.playheadRightTooltip', '走纸记录仪模式：当前时刻线位于右侧(85%)，点划在右端实时产生并向左沉淀流淌')}
             >
@@ -328,8 +328,8 @@ function TrainingScopePanel({
               onClick={() => setPlayheadPosition?.('left')}
               className={`h-full px-2 rounded-md flex items-center justify-center font-medium transition-colors cursor-pointer select-none ${
                 playheadPosition === 'left'
-                  ? 'bg-white dark:bg-[#181818] text-indigo-600 dark:text-indigo-400 font-semibold shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-surface-elevated text-indigo-600 dark:text-indigo-400 font-semibold shadow-2xs'
+                  : 'text-ink-secondary hover:text-ink-primary'
               }`}
               title={t('training.scope.playheadLeftTooltip', '前瞻领跑模式：当前时刻线位于左侧(20%)，留出宽幅前瞻视野提前看谱')}
             >
@@ -339,20 +339,20 @@ function TrainingScopePanel({
 
           {/* 示波器时基窗口微调: 控制流淌速度 (4s-16s，默认8s) */}
           <div 
-            className="flex items-center bg-slate-200/80 dark:bg-[#222222] px-2 py-0.5 rounded-lg border border-slate-300/60 dark:border-[#333333] text-[12px] font-mono shrink-0 gap-1.5 h-7"
+            className="flex items-center bg-surface-muted px-2 py-0.5 rounded-lg border border-line-default text-[12px] font-mono shrink-0 gap-1.5 h-7"
             title={t('training.scope.timeWindowTooltip', { sec: timeWindowSec }, `示波器时基窗口: ${timeWindowSec}秒 (数值越大波形流速越慢，20~30 WPM更清晰)`)}
           >
-            <span className="flex items-center gap-1 text-slate-700 dark:text-slate-300 font-semibold">
+            <span className="flex items-center gap-1 text-ink-base font-semibold">
               <Clock size={13.5} className="text-indigo-500 dark:text-indigo-400 shrink-0" />
               <span>{timeWindowSec}s</span>
             </span>
             {setTimeWindowSec && (
-              <div className="flex items-center border-l border-slate-300/80 dark:border-[#333333] pl-1 gap-0.5">
+              <div className="flex items-center border-l border-line-strong pl-1 gap-0.5">
                 <button
                   type="button"
                   onClick={() => setTimeWindowSec((prev) => Math.max(4, prev - 2))}
                   disabled={timeWindowSec <= 4}
-                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-white dark:hover:bg-[#333] text-slate-600 dark:text-slate-300 font-bold transition-colors cursor-pointer text-[12px] disabled:opacity-30 disabled:cursor-not-allowed"
+                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-surface-elevated text-ink-base font-bold transition-colors cursor-pointer text-[12px] disabled:opacity-30 disabled:cursor-not-allowed"
                   title={t('training.scope.timeWindowDec', '缩短时基 (-2秒，拉长波形/加快流速)')}
                 >
                   -
@@ -361,7 +361,7 @@ function TrainingScopePanel({
                   type="button"
                   onClick={() => setTimeWindowSec((prev) => Math.min(16, prev + 2))}
                   disabled={timeWindowSec >= 16}
-                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-white dark:hover:bg-[#333] text-slate-600 dark:text-slate-300 font-bold transition-colors cursor-pointer text-[12px] disabled:opacity-30 disabled:cursor-not-allowed"
+                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-surface-elevated text-ink-base font-bold transition-colors cursor-pointer text-[12px] disabled:opacity-30 disabled:cursor-not-allowed"
                   title={t('training.scope.timeWindowInc', '放宽时基 (+2秒，放缓流速/更易看清高WPM)')}
                 >
                   +
@@ -372,25 +372,25 @@ function TrainingScopePanel({
 
           {/* 侧音频率微调 (纯图标+Hz数值) */}
           <div 
-            className="flex items-center bg-slate-200/80 dark:bg-[#222222] px-2 py-0.5 rounded-lg border border-slate-300/60 dark:border-[#333333] text-[12px] font-mono shrink-0 gap-1.5 h-7"
+            className="flex items-center bg-surface-muted px-2 py-0.5 rounded-lg border border-line-default text-[12px] font-mono shrink-0 gap-1.5 h-7"
             title={t('training.scope.sidetoneTooltip', { freq: effectiveSidetoneFreq, offset: `${sidetoneOffset >= 0 ? '+' : ''}${sidetoneOffset}`, base: morseFreq }, `拍发侧音频率: ${effectiveSidetoneFreq}Hz (偏置 ${sidetoneOffset >= 0 ? '+' : ''}${sidetoneOffset}Hz) | 播放频率: ${morseFreq}Hz`)}
           >
-            <span className="flex items-center gap-1 text-slate-700 dark:text-slate-300 font-semibold">
+            <span className="flex items-center gap-1 text-ink-base font-semibold">
               <Volume2 size={14} className="text-indigo-500 dark:text-indigo-400 shrink-0" />
               <span>{effectiveSidetoneFreq}Hz</span>
             </span>
             {setSidetoneOffset && (
-              <div className="flex items-center border-l border-slate-300/80 dark:border-[#333333] pl-1 gap-0.5">
+              <div className="flex items-center border-l border-line-strong pl-1 gap-0.5">
                 <button
                   onClick={() => setSidetoneOffset((prev) => prev - 10)}
-                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-white dark:hover:bg-[#333] text-slate-600 dark:text-slate-300 font-bold transition-colors cursor-pointer text-[12px]"
+                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-surface-elevated text-ink-base font-bold transition-colors cursor-pointer text-[12px]"
                   title={t('training.scope.sidetoneDec', '降低侧音 (-10Hz)')}
                 >
                   -
                 </button>
                 <button
                   onClick={() => setSidetoneOffset((prev) => prev + 10)}
-                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-white dark:hover:bg-[#333] text-slate-600 dark:text-slate-300 font-bold transition-colors cursor-pointer text-[12px]"
+                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-surface-elevated text-ink-base font-bold transition-colors cursor-pointer text-[12px]"
                   title={t('training.scope.sidetoneInc', '提高侧音 (+10Hz)')}
                 >
                   +
@@ -405,7 +405,7 @@ function TrainingScopePanel({
           
           {/* 精简图例 (系统/用户) */}
           {!isCollapsed && (
-            <div className="hidden sm:flex items-center gap-2.5 text-[11.5px] text-slate-500 dark:text-slate-400 shrink-0 whitespace-nowrap select-none">
+            <div className="hidden sm:flex items-center gap-2.5 text-[11.5px] text-ink-secondary shrink-0 whitespace-nowrap select-none">
               <span className="flex items-center gap-1" title={t('training.scope.legendSystemTooltip', '系统标准电码波形')}>
                 <span className="w-2 h-2 rounded-full bg-indigo-600 dark:bg-cyan-400" />
                 <span>{t('training.scope.legendSystem', '系统')}</span>
@@ -421,7 +421,7 @@ function TrainingScopePanel({
           {onOpenHistory && (
             <button
               onClick={onOpenHistory}
-              className="h-7 flex items-center gap-1.5 px-2.5 rounded-md text-[12px] font-semibold bg-slate-200/80 dark:bg-[#252525] text-slate-700 dark:text-slate-300 border border-slate-300/80 dark:border-[#383838] hover:bg-slate-300 dark:hover:bg-[#303030] transition-colors cursor-pointer shadow-2xs whitespace-nowrap shrink-0"
+              className="h-7 flex items-center gap-1.5 px-2.5 rounded-md text-[12px] font-semibold bg-surface-muted text-ink-base border border-line-strong hover:bg-surface-active transition-colors cursor-pointer shadow-2xs whitespace-nowrap shrink-0"
               title={t('training.scope.historyTooltip', '查看历史跟发练习档案与易错字符热力图')}
             >
               <BarChart2 size={13.5} className="text-indigo-500" />
@@ -444,7 +444,7 @@ function TrainingScopePanel({
           {/* 折叠/展开示波器 */}
           <button
             onClick={onToggleCollapse}
-            className="w-7 h-7 flex items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-[#252525] transition-colors cursor-pointer shrink-0"
+            className="w-7 h-7 flex items-center justify-center rounded-md text-ink-secondary hover:text-ink-primary hover:bg-surface-hover transition-colors cursor-pointer shrink-0"
             title={isCollapsed ? t('training.scope.expand', '展开示波器') : t('training.scope.collapse', '收起示波器')}
           >
             {isCollapsed ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
