@@ -1,6 +1,6 @@
 /**
- * EPUB 章节电子书排版助手
- * 专注于轻量流式排版、自适应屏幕阅读与摩尔斯报文起止符规范
+ * EPUB 章节电子书排版与解析助手
+ * 专注于轻量流式排版、自适应屏幕阅读、章节提取与摩尔斯报文起止符规范
  */
 
 export function escapeHtml(str) {
@@ -20,4 +20,195 @@ export function formatEpubChapterHtml({ groups = [], startMarker = '', endMarker
   if (endMarker && endMarker.trim()) fullPageText = `${fullPageText} ${endMarker.trim()}`;
 
   return `<p class="telegram-content" style="white-space: pre-wrap; word-break: break-all; line-height: 1.8; font-size: 1.1em; font-family: 'Cascadia Mono', 'SF Mono', 'JetBrains Mono', 'Fira Code', Consolas, monospace; margin: 1em 0; color: #111111;">${escapeHtml(fullPageText)}</p>`;
+}
+
+/**
+ * 从 EPUB 章节 DOM 文档中提取纯净正文文本（剥离标题、样式与首尾重复章节名）
+ * @param {Document} doc
+ * @param {string} chapterLabel
+ * @returns {string}
+ */
+export function extractTextFromEpubDoc(doc, chapterLabel = '') {
+  if (!doc) return '';
+  const body = doc.body || (doc.querySelector && doc.querySelector('body')) || doc.documentElement;
+  if (!body) return '';
+
+  const clone = body.cloneNode(true);
+  const scripts = clone.querySelectorAll('script, style, noscript, svg');
+  scripts.forEach(s => s.remove());
+
+  // 移除所有标题与章节名元素
+  const titleElements = clone.querySelectorAll('h1, h2, h3, h4, h5, h6, .title, .chapter-title, .chaptertitle, .chapter_title, .chap-title, .heading, [class*="title"], [class*="chapter-name"], [id*="title"]');
+  titleElements.forEach(el => el.remove());
+
+  const blockTags = clone.querySelectorAll('p, div, li, tr, blockquote, dt, dd, section, article, header, footer');
+  blockTags.forEach(el => {
+    el.insertAdjacentText('afterend', '\n');
+  });
+
+  const brs = clone.querySelectorAll('br');
+  brs.forEach(br => br.replaceWith('\n'));
+
+  let text = clone.textContent || clone.innerText || '';
+  // 清理可能残留在正文中的 CSS 样式代码（兼容部分非标准或旧版 EPUB）
+  text = text.replace(/body\s*\{[^}]*\}/gi, '');
+
+  const lines = text
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line.length > 0);
+
+  // 如果首行依然带有章节名或与 chapterLabel 一致，则剔除首行
+  if (lines.length > 0) {
+    const firstLine = lines[0].toLowerCase();
+    const cleanLabel = chapterLabel.trim().toLowerCase();
+    if (
+      (cleanLabel && (firstLine === cleanLabel || firstLine.includes(cleanLabel) || cleanLabel.includes(firstLine))) ||
+      /^第\s*[\d一二三四五六七八九十百千万]+\s*[章节回卷集篇部]/.test(lines[0]) ||
+      /^chapter\s*\d+/i.test(lines[0]) ||
+      /^page\s*\d+/i.test(lines[0]) ||
+      /^p\d+$/i.test(lines[0])
+    ) {
+      lines.shift();
+    }
+  }
+
+  // 若首行只有等待符号（如 ===, = = = 等），与下一行合并，不单独成行
+  if (lines.length > 1 && /^(=+\s*)+$/i.test(lines[0])) {
+    lines[1] = `${lines[0]} ${lines[1]}`;
+    lines.shift();
+  }
+
+  // 若尾行只有结束等待/通联符号（如 iii, ===, ar, sk, k 等），与上一行合并，不单独成行
+  if (lines.length > 1 && (/^(=+\s*)+$/i.test(lines[lines.length - 1]) || /^[iI]{1,5}$/.test(lines[lines.length - 1]) || /^(ar|sk|ka|hh|k)$/i.test(lines[lines.length - 1]))) {
+    const last = lines.pop();
+    lines[lines.length - 1] = `${lines[lines.length - 1]} ${last}`;
+  }
+
+  return lines.join('\n');
+}
+
+function normalizeEpubHref(href) {
+  return String(href || '').split('#')[0].replace(/^\.\//, '').toLowerCase();
+}
+
+function flattenEpubToc(tocItems = [], out = []) {
+  for (const item of tocItems) {
+    if (!item) continue;
+    out.push({
+      id: item.id ?? out.length,
+      label: item.label ? item.label.trim() : '',
+      href: item.href || ''
+    });
+    if (Array.isArray(item.subitems) && item.subitems.length > 0) {
+      flattenEpubToc(item.subitems, out);
+    }
+  }
+  return out;
+}
+
+function resolveChapterLabel(sectionHref, flatToc, idx) {
+  const secHref = normalizeEpubHref(sectionHref);
+  const secBase = secHref.split('/').pop();
+  const matchedNav = flatToc.find((t) => {
+    const tocHref = normalizeEpubHref(t.href);
+    if (!tocHref) return false;
+    return (
+      tocHref === secHref ||
+      secHref.endsWith(`/${tocHref}`) ||
+      tocHref.endsWith(`/${secHref}`) ||
+      tocHref.split('/').pop() === secBase
+    );
+  });
+
+  return matchedNav && matchedNav.label ? matchedNav.label : `第 ${idx + 1} 章`;
+}
+
+/**
+ * 快速读取 EPUB 章节目录元信息（不加载章节 XHTML 正文，用于范围选择与预览）
+ * @param {string} filePath
+ * @returns {Promise<Array<{ index: number, label: string }>>}
+ */
+export async function getEpubChapterMeta(filePath) {
+  const [{ default: ePub }, { readFile }] = await Promise.all([
+    import('epubjs'),
+    import('@tauri-apps/plugin-fs')
+  ]);
+
+  const fileData = await readFile(filePath);
+  const book = ePub(fileData.buffer);
+
+  try {
+    await book.ready;
+    const nav = await book.loaded.navigation;
+    const spine = await book.loaded.spine;
+    const spineItems = spine?.items || [];
+    const flatToc = flattenEpubToc(nav?.toc || []);
+
+    const meta = [];
+    for (let idx = 0; idx < spineItems.length; idx++) {
+      const section = spine.get(idx);
+      if (!section) continue;
+      meta.push({
+        index: idx,
+        label: resolveChapterLabel(section.href, flatToc, idx)
+      });
+    }
+    return meta;
+  } finally {
+    if (typeof book.destroy === 'function') {
+      try { book.destroy(); } catch {}
+    }
+  }
+}
+
+/**
+ * 离线提取整本 EPUB 的指定（或全部）章节标题与正文，并立即释放 DOM 资源以保持低内存占用
+ * @param {string} filePath
+ * @param {number[]|null} selectedIndices - 可选 0-based 章节索引数组，传 null 时提取全部章节
+ * @returns {Promise<Array<{ index: number, label: string, text: string }>>}
+ */
+export async function extractEpubChapters(filePath, selectedIndices = null) {
+  const [{ default: ePub }, { readFile }] = await Promise.all([
+    import('epubjs'),
+    import('@tauri-apps/plugin-fs')
+  ]);
+
+  const fileData = await readFile(filePath);
+  const book = ePub(fileData.buffer);
+
+  try {
+    await book.ready;
+    const nav = await book.loaded.navigation;
+    const spine = await book.loaded.spine;
+    const spineItems = spine?.items || [];
+    const flatToc = flattenEpubToc(nav?.toc || []);
+    const selectedSet = Array.isArray(selectedIndices) ? new Set(selectedIndices) : null;
+
+    const chapters = [];
+    for (let idx = 0; idx < spineItems.length; idx++) {
+      if (selectedSet && !selectedSet.has(idx)) continue;
+
+      const section = spine.get(idx);
+      if (!section) continue;
+
+      const label = resolveChapterLabel(section.href, flatToc, idx);
+
+      try {
+        const doc = await section.load(book.load.bind(book));
+        const text = extractTextFromEpubDoc(doc, label);
+        chapters.push({ index: idx, label, text });
+      } finally {
+        if (typeof section.unload === 'function') {
+          try { section.unload(); } catch {}
+        }
+      }
+    }
+
+    return chapters;
+  } finally {
+    if (typeof book.destroy === 'function') {
+      try { book.destroy(); } catch {}
+    }
+  }
 }

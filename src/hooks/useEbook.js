@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { readFile, readTextFile, readDir } from '@tauri-apps/plugin-fs';
+import { extractTextFromEpubDoc } from '../utils/epubHelper';
 
 function getInitialRecentFiles() {
   try {
@@ -9,66 +10,6 @@ function getInitialRecentFiles() {
   } catch {
     return [];
   }
-}
-
-function extractTextFromEpubDoc(doc, chapterLabel = '') {
-  if (!doc) return '';
-  const body = doc.body || (doc.querySelector && doc.querySelector('body')) || doc.documentElement;
-  if (!body) return '';
-
-  const clone = body.cloneNode(true);
-  const scripts = clone.querySelectorAll('script, style, noscript, svg');
-  scripts.forEach(s => s.remove());
-
-  // 移除所有标题与章节名元素
-  const titleElements = clone.querySelectorAll('h1, h2, h3, h4, h5, h6, .title, .chapter-title, .chaptertitle, .chapter_title, .chap-title, .heading, [class*="title"], [class*="chapter-name"], [id*="title"]');
-  titleElements.forEach(el => el.remove());
-
-  const blockTags = clone.querySelectorAll('p, div, li, tr, blockquote, dt, dd, section, article, header, footer');
-  blockTags.forEach(el => {
-    el.insertAdjacentText('afterend', '\n');
-  });
-
-  const brs = clone.querySelectorAll('br');
-  brs.forEach(br => br.replaceWith('\n'));
-
-  let text = clone.textContent || clone.innerText || '';
-  // 清理可能残留在正文中的 CSS 样式代码（兼容部分非标准或旧版 EPUB）
-  text = text.replace(/body\s*\{[^}]*\}/gi, '');
-
-  const lines = text
-    .split('\n')
-    .map(line => line.trim())
-    .filter(line => line.length > 0);
-
-  // 如果首行依然带有章节名或与 chapterLabel 一致，则剔除首行
-  if (lines.length > 0) {
-    const firstLine = lines[0].toLowerCase();
-    const cleanLabel = chapterLabel.trim().toLowerCase();
-    if (
-      (cleanLabel && (firstLine === cleanLabel || firstLine.includes(cleanLabel) || cleanLabel.includes(firstLine))) ||
-      /^第\s*[\d一二三四五六七八九十百千万]+\s*[章节回卷集篇部]/.test(lines[0]) ||
-      /^chapter\s*\d+/i.test(lines[0]) ||
-      /^page\s*\d+/i.test(lines[0]) ||
-      /^p\d+$/i.test(lines[0])
-    ) {
-      lines.shift();
-    }
-  }
-
-  // 若首行只有等待符号（如 ===, = = = 等），与下一行合并，不单独成行
-  if (lines.length > 1 && /^(=+\s*)+$/i.test(lines[0])) {
-    lines[1] = `${lines[0]} ${lines[1]}`;
-    lines.shift();
-  }
-
-  // 若尾行只有结束等待/通联符号（如 iii, ===, ar, sk, k 等），与上一行合并，不单独成行
-  if (lines.length > 1 && (/^(=+\s*)+$/i.test(lines[lines.length - 1]) || /^[iI]{1,5}$/.test(lines[lines.length - 1]) || /^(ar|sk|ka|hh|k)$/i.test(lines[lines.length - 1]))) {
-    const last = lines.pop();
-    lines[lines.length - 1] = `${lines[lines.length - 1]} ${last}`;
-  }
-
-  return lines.join('\n');
 }
 
 export function useEbook() {

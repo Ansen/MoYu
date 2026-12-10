@@ -1,11 +1,12 @@
 import React, { useState, Suspense, lazy } from 'react';
-import { FileText, Folder, Clock, PlusCircle } from 'lucide-react';
+import { FileText, Folder, Clock, PlusCircle, FileAudio } from 'lucide-react';
 import { useI18n } from '../i18n';
 import RecentFileItem from '../components/common/RecentFileItem';
 import GeneratorDropdown from '../components/common/GeneratorDropdown';
 
 const Reader = lazy(() => import('../components/Reader'));
 const GeneratorModal = lazy(() => import('../components/GeneratorModal'));
+const BatchMp3Modal = lazy(() => import('../components/BatchMp3Modal'));
 
 export default function LibraryView({ ebook }) {
   const { 
@@ -15,6 +16,7 @@ export default function LibraryView({ ebook }) {
   } = ebook;
   const { t } = useI18n();
   const [isGeneratorModalOpen, setIsGeneratorModalOpen] = useState(false);
+  const [isBatchMp3ModalOpen, setIsBatchMp3ModalOpen] = useState(false);
 
   return (
     <div className="h-full flex flex-col bg-white dark:bg-[#1e1e1e]">
@@ -52,6 +54,15 @@ export default function LibraryView({ ebook }) {
                 disabled={loading}
                 variant="large"
               />
+              <button
+                type="button"
+                onClick={() => setIsBatchMp3ModalOpen(true)}
+                disabled={loading}
+                className="flex items-center gap-2 px-5 py-2.5 rounded-lg border border-sky-100 dark:border-sky-500/20 bg-sky-50/50 dark:bg-sky-500/10 text-sky-600 dark:text-sky-400 hover:bg-sky-100 dark:hover:bg-sky-500/20 transition-all font-medium text-[13px] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                <FileAudio size={18} />
+                {t('library.batchMp3.button', '批量转 MP3')}
+              </button>
             </div>
           </div>
         ) : (
@@ -80,6 +91,15 @@ export default function LibraryView({ ebook }) {
                 onOpenCustomModal={() => setIsGeneratorModalOpen(true)}
                 disabled={loading}
               />
+              <button
+                type="button"
+                onClick={() => setIsBatchMp3ModalOpen(true)}
+                disabled={loading}
+                className="flex items-center gap-2 px-4 py-2 rounded-lg border border-sky-100 dark:border-sky-500/20 bg-sky-50/50 dark:bg-sky-500/10 text-sky-600 dark:text-sky-400 hover:bg-sky-100 dark:hover:bg-sky-500/20 transition-all font-medium text-[13px] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                <FileAudio size={16} />
+                {t('library.batchMp3.button', '批量转 MP3')}
+              </button>
             </div>
 
             {/* Recent Files List */}
@@ -135,6 +155,16 @@ export default function LibraryView({ ebook }) {
             isOpen={isGeneratorModalOpen}
             onClose={() => setIsGeneratorModalOpen(false)}
             onGenerate={loadGeneratedContent}
+          />
+        </Suspense>
+      )}
+
+      {/* Batch File/Folder to MP3 Modal */}
+      {isBatchMp3ModalOpen && (
+        <Suspense fallback={null}>
+          <BatchMp3Modal
+            isOpen={isBatchMp3ModalOpen}
+            onClose={() => setIsBatchMp3ModalOpen(false)}
           />
         </Suspense>
       )}

@@ -14,6 +14,7 @@ import { testTrainingHistoryAndExport } from './training_history_and_export.test
 import { testWindowStateSettings } from './window_state_settings.test.js';
 import { testReadingProgressRecovery } from './reading_progress.test.js';
 import { testTocScrollPositioning } from './toc_scroll.test.js';
+import { testBatchMp3NamingAndPlan } from './batch_mp3.test.js';
 
 console.log('========================================');
 console.log('    MoYu Reader Unit Test Suite        ');
@@ -34,6 +35,7 @@ async function main() {
     await testWindowStateSettings();
     await testReadingProgressRecovery();
     testTocScrollPositioning();
+    testBatchMp3NamingAndPlan();
     testEpubExportFormatting();
     testPdfExport();
     testDatasetExportConsistency();

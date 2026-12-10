@@ -16,7 +16,7 @@ mod window_state;
 #[cfg(not(test))]
 use atomic_store::{load_reading_progress, save_reading_progress, ReadingProgressStore};
 #[cfg(not(test))]
-use audio_export::{write_morse_wav_file, MorsePulse};
+use audio_export::{write_morse_mp3_file, write_morse_wav_file, MorsePulse};
 #[cfg(not(test))]
 use serial::{
     connect_serial_port, disconnect_serial_port, get_serial_status, spawn_serial_monitor,
@@ -121,6 +121,25 @@ async fn export_morse_wav(
     .map_err(|e| format!("WAV export worker panicked: {e}"))?
 }
 
+/// 异步后台流式导出莫尔斯单声道 MP3 音频文件
+#[cfg(not(test))]
+#[tauri::command]
+async fn export_morse_mp3(
+    path: String,
+    pulses: Vec<MorsePulse>,
+    freq: f64,
+    sample_rate: u32,
+    total_duration_ms: f64,
+    bitrate_kbps: Option<u16>,
+) -> Result<(), String> {
+    let bitrate = bitrate_kbps.unwrap_or(96);
+    tauri::async_runtime::spawn_blocking(move || {
+        write_morse_mp3_file(&path, &pulses, freq, sample_rate, total_duration_ms, bitrate)
+    })
+    .await
+    .map_err(|e| format!("MP3 export worker panicked: {e}"))?
+}
+
 #[cfg(not(test))]
 #[tauri::command]
 fn toggle_devtools(window: tauri::WebviewWindow) {
@@ -153,6 +172,7 @@ pub fn run() {
             generate_epub,
             save_companion_text,
             export_morse_wav,
+            export_morse_mp3,
             toggle_devtools,
             get_serial_status,
             connect_serial_port,

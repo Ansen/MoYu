@@ -31,6 +31,7 @@ tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
 serialport = { version = "4.7", default-features = false }
 epub-builder = "0.7"
+mp3lame-encoder = "0.2"
 
 # Optimizations for the final release build (reduces binary size significantly)
 [profile.release]

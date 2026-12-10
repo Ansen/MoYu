@@ -1,7 +1,9 @@
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeFile } from '@tauri-apps/plugin-fs';
 import { invoke } from '@tauri-apps/api/core';
-import { textToMorseTokens, normalizeMorseTokenGaps, getCharMorseCode } from '../utils/morseCode.js';
+import { buildMorseExportPlan } from '../utils/morseExportPlan.js';
+
+export { buildMorseExportPlan };
 
 /**
  * 将 AudioBuffer 编码为标准的 16-bit PCM 无损 WAV 二进制数据 (Uint8Array)
@@ -140,6 +142,21 @@ function formatLrcLine(ms, text) {
   return `[${mm}:${ss}.${cs}]${text}`;
 }
 
+async function writeCompanionLrcFile(audioFilePath, normalizedQueue, title) {
+  try {
+    const lrcContent = generateMorseLrc(normalizedQueue, title);
+    const lrcPath = String(audioFilePath).replace(/\.(wav|mp3)$/i, '') + '.lrc';
+    try {
+      await invoke('save_companion_text', { path: lrcPath, content: lrcContent });
+    } catch {
+      const lrcBytes = new TextEncoder().encode(lrcContent);
+      await writeFile(lrcPath, lrcBytes);
+    }
+  } catch (lrcErr) {
+    console.warn('Failed to export accompanying .lrc file:', lrcErr);
+  }
+}
+
 /**
  * 离线高速渲染电报音频并导出为 WAV (及同名 LRC 歌词)
  * @param {object} params
@@ -169,73 +186,23 @@ export async function exportMorseAudio({
   onProgress = null,
   targetFilePath = null
 }) {
-  if (!text || !text.trim()) {
-    throw new Error('No content to export');
-  }
+  const {
+    normalizedQueue,
+    pulses,
+    safeFreq,
+    sampleRate,
+    totalDurationSec
+  } = buildMorseExportPlan({
+    text,
+    wpm,
+    freq,
+    numberMode,
+    enableMarkers,
+    prefixMarker,
+    suffixMarker
+  });
 
-  // 1. 构建完整的莫尔斯 Token 队列
-  const queue = [];
-  if (enableMarkers && prefixMarker && prefixMarker.trim()) {
-    const pTokens = textToMorseTokens(prefixMarker.trim(), numberMode);
-    for (const tok of pTokens) {
-      queue.push({ ...tok, type: 'prefix' });
-    }
-    queue.push({ char: ' ', code: null });
-  }
-
-  const bodyTokens = textToMorseTokens(text, numberMode);
-  for (const tok of bodyTokens) {
-    queue.push({ ...tok, type: 'body' });
-  }
-
-  if (enableMarkers && suffixMarker && suffixMarker.trim()) {
-    queue.push({ char: ' ', code: null });
-    const sTokens = textToMorseTokens(suffixMarker.trim(), numberMode);
-    for (const tok of sTokens) {
-      queue.push({ ...tok, type: 'suffix' });
-    }
-  }
-
-  const normalizedQueue = normalizeMorseTokenGaps(queue);
-  if (normalizedQueue.length === 0) {
-    throw new Error('Parsed token queue is empty');
-  }
-
-  // 2. 预计算每个 Token 的时间轴起始与持续时间
-  const safeWpm = Math.max(5, Math.min(60, Number(wpm) || 20));
-  const dotMs = 1200 / safeWpm;
-  let offsetMs = 0;
-
-  for (let i = 0; i < normalizedQueue.length; i++) {
-    const item = normalizedQueue[i];
-    item.timelineStartMs = offsetMs;
-    item.unitMs = dotMs;
-
-    if (item.code === null) {
-      const dur = 4 * dotMs;
-      item.timelineDurationMs = dur;
-      offsetMs += dur;
-    } else {
-      let code = item.code;
-      if (/[0-9]/.test(item.char)) {
-        const c = getCharMorseCode(item.char, numberMode);
-        if (c) code = c;
-      }
-      item.code = code;
-      let dur = 0;
-      const symbols = code.split('');
-      for (let s = 0; s < symbols.length; s++) {
-        dur += symbols[s] === '-' ? 3 * dotMs : 1 * dotMs;
-        if (s < symbols.length - 1) dur += 1 * dotMs;
-      }
-      dur += 3 * dotMs; // 字符后 3 dots 间距
-      item.timelineDurationMs = dur;
-      offsetMs += dur;
-    }
-    item.timelineEndMs = offsetMs;
-  }
-
-  // 3. 询问用户保存路径 (若未指定)
+  // 询问用户保存路径 (若未指定)
   let filePath = targetFilePath;
   if (!filePath) {
     const safeFilename = (title || 'Telegram').replace(/[/\\:*?"<>|]/g, '_');
@@ -255,29 +222,6 @@ export async function exportMorseAudio({
     onProgress({ percent: 15, text: '正在初始化离线音频合成引擎...' });
   }
 
-  const safeFreq = Math.max(100, Math.min(1500, Number(freq) || 400));
-  const totalDurationSec = (offsetMs / 1000) + 0.5; // 预留 0.5 秒尾部余音
-  const sampleRate = totalDurationSec > 300 ? 22050 : 44100;
-
-  // 提取规范化的脉冲起止数组（供桌面端流式原生渲染与 Web Audio 共享）
-  const pulses = [];
-  for (let i = 0; i < normalizedQueue.length; i++) {
-    const item = normalizedQueue[i];
-    if (!item.code) continue;
-
-    let symTimeMs = item.timelineStartMs;
-    const symbols = item.code.split('');
-    for (let s = 0; s < symbols.length; s++) {
-      const isDah = symbols[s] === '-';
-      const pulseDurationMs = isDah ? 3 * dotMs : 1 * dotMs;
-      pulses.push({
-        start_ms: symTimeMs,
-        duration_ms: pulseDurationMs
-      });
-      symTimeMs += pulseDurationMs + dotMs;
-    }
-  }
-
   const isTauriRuntime = typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__);
 
   if (isTauriRuntime) {
@@ -293,7 +237,7 @@ export async function exportMorseAudio({
       totalDurationMs: totalDurationSec * 1000
     });
   } else {
-    // 4. 非 Tauri 网页环境回退到 Web Audio OfflineAudioContext + PCM 编码下载
+    // 非 Tauri 网页环境回退到 Web Audio OfflineAudioContext + PCM 编码下载
     const totalSamples = Math.ceil(totalDurationSec * sampleRate);
 
     const AudioContextClass = typeof window !== 'undefined'
@@ -314,8 +258,8 @@ export async function exportMorseAudio({
     // 初始静音
     gain.gain.setValueAtTime(0, 0);
 
-    // 5. 按照时间轴预排期各个点划声音包络 (包含 5ms 梯形平滑防破音边缘)
-    const rampTimeSec = 0.005; // 5ms 上升沿与下降沿
+    // 按照时间轴预排期各个点划声音包络 (包含 5ms 梯形平滑防破音边缘)
+    const rampTimeSec = 0.005;
 
     for (let i = 0; i < pulses.length; i++) {
       const p = pulses[i];
@@ -323,7 +267,6 @@ export async function exportMorseAudio({
       const pulseDurationSec = p.duration_ms / 1000;
       const pulseEndSec = symTimeSec + pulseDurationSec;
 
-      // 梯形增益包络 (自适应平滑斜率，杜绝非严格单调时间戳异常)
       const actualRamp = Math.min(rampTimeSec, pulseDurationSec / 2.5);
       const rampUpEnd = symTimeSec + actualRamp;
       const rampDownStart = pulseEndSec - actualRamp;
@@ -370,16 +313,81 @@ export async function exportMorseAudio({
     }
   }
 
-  // 8. 若勾选同步导出歌词，保存同名 .lrc 文件
   if (includeLrc) {
-    try {
-      const lrcContent = generateMorseLrc(normalizedQueue, title);
-      const lrcPath = String(filePath).replace(/\.wav$/i, '') + '.lrc';
-      try { await invoke('save_companion_text', { path: lrcPath, content: lrcContent }); } catch { const lrcBytes = new TextEncoder().encode(lrcContent); await writeFile(lrcPath, lrcBytes); }
+    await writeCompanionLrcFile(filePath, normalizedQueue, title);
+  }
 
-    } catch (lrcErr) {
-      console.warn('Failed to export accompanying .lrc file:', lrcErr);
-    }
+  if (onProgress) {
+    onProgress({ percent: 100, text: '导出完成！' });
+  }
+
+  return true;
+}
+
+/**
+ * 离线流式合成并导出单声道 MP3 音频文件 (及可选同名 .lrc 歌词)
+ * @param {object} params
+ * @returns {Promise<boolean>}
+ */
+export async function exportMorseMp3File({
+  text = '',
+  wpm = 20,
+  freq = 400,
+  numberMode = 'long',
+  enableMarkers = false,
+  prefixMarker = '',
+  suffixMarker = '',
+  title = 'Telegram',
+  includeLrc = true,
+  bitrateKbps = 96,
+  onProgress = null,
+  targetFilePath
+}) {
+  if (!targetFilePath) {
+    throw new Error('targetFilePath is required for MP3 export');
+  }
+
+  const {
+    normalizedQueue,
+    pulses,
+    safeFreq,
+    sampleRate,
+    totalDurationSec
+  } = buildMorseExportPlan({
+    text,
+    wpm,
+    freq,
+    numberMode,
+    enableMarkers,
+    prefixMarker,
+    suffixMarker
+  });
+
+  let filePath = String(targetFilePath);
+  if (!/\.mp3$/i.test(filePath)) {
+    filePath = `${filePath}.mp3`;
+  }
+
+  const isTauriRuntime = typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__);
+  if (!isTauriRuntime) {
+    throw new Error('MP3 batch export requires the desktop Tauri runtime');
+  }
+
+  if (onProgress) {
+    onProgress({ percent: 40, text: `正在编码 MP3: ${title}` });
+  }
+
+  await invoke('export_morse_mp3', {
+    path: filePath,
+    pulses,
+    freq: safeFreq,
+    sampleRate,
+    totalDurationMs: totalDurationSec * 1000,
+    bitrateKbps: Number(bitrateKbps) || 96
+  });
+
+  if (includeLrc) {
+    await writeCompanionLrcFile(filePath, normalizedQueue, title);
   }
 
   if (onProgress) {

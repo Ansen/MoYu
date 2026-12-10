@@ -139,7 +139,7 @@ export default function Titlebar({ theme, setTheme, openSettings, openHelp, open
   ];
 
   return (
-    <div className="flex flex-col bg-white dark:bg-[#1e1e1e] border-b border-slate-200 dark:border-[#333333] shrink-0 select-none relative z-50">
+    <div className="flex flex-col bg-white dark:bg-[#1e1e1e] border-b border-slate-200 dark:border-[#333333] shrink-0 select-none relative z-[10010]">
       
       {/* 菜单栏 (Menubar) */}
       <div 
