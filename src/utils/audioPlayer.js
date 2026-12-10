@@ -585,6 +585,26 @@ class DesktopAudioPlayer {
   }
 
   /**
+   * 将报头/报尾标记分词入队，同时保留原始字符大小写用于浮层逐字展示
+   */
+  _appendMarkerTokens(queue, trimmedMarker, type, numberMode) {
+    const tokens = textToMorseTokens(trimmedMarker, numberMode);
+    // textToMorseTokens 会将 tok.char 转为大写以便查表，此处按 tok.index 还原原始字符
+    const markerChars = tokens.map((tok) => (
+      tok.code === null ? ' ' : (trimmedMarker[tok.index] ?? tok.char)
+    ));
+    for (let i = 0; i < tokens.length; i++) {
+      queue.push({
+        ...tokens[i],
+        type,
+        markerText: trimmedMarker,
+        markerChars,
+        markerIndex: i
+      });
+    }
+  }
+
+  /**
    * 构建待播放的 Token 队列
    */
   _buildQueue(text, options = {}) {
@@ -601,17 +621,7 @@ class DesktopAudioPlayer {
     // 1. 报头起止符
     if (startIndex === 0 && enableMarkers && prefixMarker && prefixMarker.trim()) {
       const trimmedPrefix = prefixMarker.trim();
-      const pTokens = textToMorseTokens(trimmedPrefix, numberMode);
-      const markerChars = pTokens.map((tok) => tok.char);
-      for (let i = 0; i < pTokens.length; i++) {
-        queue.push({
-          ...pTokens[i],
-          type: 'prefix',
-          markerText: trimmedPrefix,
-          markerChars,
-          markerIndex: i
-        });
-      }
+      this._appendMarkerTokens(queue, trimmedPrefix, 'prefix', numberMode);
       queue.push({ char: ' ', code: null, type: 'prefix_gap', markerText: trimmedPrefix });
     }
 
@@ -627,17 +637,7 @@ class DesktopAudioPlayer {
     if (enableMarkers && suffixMarker && suffixMarker.trim()) {
       const trimmedSuffix = suffixMarker.trim();
       queue.push({ char: ' ', code: null, type: 'suffix_gap', markerText: trimmedSuffix });
-      const sTokens = textToMorseTokens(trimmedSuffix, numberMode);
-      const markerChars = sTokens.map((tok) => tok.char);
-      for (let i = 0; i < sTokens.length; i++) {
-        queue.push({
-          ...sTokens[i],
-          type: 'suffix',
-          markerText: trimmedSuffix,
-          markerChars,
-          markerIndex: i
-        });
-      }
+      this._appendMarkerTokens(queue, trimmedSuffix, 'suffix', numberMode);
     }
 
     this.queue = normalizeMorseTokenGaps(queue);

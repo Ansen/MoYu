@@ -281,6 +281,49 @@ export async function testAudioPlayerLogic() {
   }
   console.log('✓ timelineVersion precision filtering & O(1) cursor progress parity validated.');
 
+  // 16. Prefix/Suffix markerChars must preserve original character case while aligning with Morse tokens
+  await audioPlayer.play('1234', {
+    enableMarkers: true,
+    prefixMarker: 'ka  Bt',
+    suffixMarker: 'iii   +'
+  });
+  const prefixItems = audioPlayer.queue.filter((item) => item.type === 'prefix');
+  const suffixItems = audioPlayer.queue.filter((item) => item.type === 'suffix');
+  assert.deepStrictEqual(
+    prefixItems[0].markerChars,
+    ['k', 'a', ' ', 'B', 't'],
+    'Prefix markerChars must preserve original case and collapse extra whitespace'
+  );
+  assert.strictEqual(prefixItems[0].code, '-.-', 'Lowercase k must still map to Morse code -.-');
+  assert.strictEqual(prefixItems[3].markerIndex, 3, 'Prefix markerIndex must match markerChars index');
+  assert.deepStrictEqual(
+    suffixItems[0].markerChars,
+    ['i', 'i', 'i', ' ', '+'],
+    'Suffix markerChars must preserve lowercase iii instead of uppercasing to III'
+  );
+  assert.strictEqual(suffixItems[4].markerIndex, 4, 'Suffix markerIndex must match collapsed + index');
+
+  const markerCtx = audioPlayer.audioContext;
+  try {
+    prefixItems[1].startTime = 1;
+    prefixItems[1].endTime = 2;
+    audioPlayer.audioContext = { currentTime: 1.5 };
+    audioPlayer._scheduledStartIdx = 0;
+    audioPlayer._progressCursor = 0;
+    audioPlayer.queueIndex = audioPlayer.queue.length;
+    const progress = audioPlayer.getPlaybackProgress();
+    assert.deepStrictEqual(progress.activeMarker, {
+      type: 'prefix',
+      text: 'ka  Bt',
+      chars: ['k', 'a', ' ', 'B', 't'],
+      charIndex: 1
+    });
+  } finally {
+    audioPlayer.audioContext = markerCtx;
+    audioPlayer.stop();
+  }
+  console.log('✓ Prefix/Suffix markerChars original-case preservation & index alignment validated.');
+
   console.log('All Audio Player tests passed successfully!\n');
 }
 
