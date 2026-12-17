@@ -1,4 +1,3 @@
-#[cfg(not(test))]
 use epub_builder::{EpubBuilder, EpubContent, ReferenceType, ZipLibrary};
 #[cfg(not(test))]
 use tauri::Manager;
@@ -31,9 +30,7 @@ use window_state::{
     toggle_main_window_maximize, uncloak_main_window, WindowStateManager,
 };
 
-#[cfg(not(test))]
-#[tauri::command]
-fn generate_epub(
+fn generate_epub_blocking(
     title: String,
     chapters: Vec<String>,
     save_path: Option<String>,
@@ -94,14 +91,42 @@ fn generate_epub(
     Ok(out)
 }
 
+async fn generate_epub_async(
+    title: String,
+    chapters: Vec<String>,
+    save_path: Option<String>,
+) -> Result<Vec<u8>, String> {
+    tauri::async_runtime::spawn_blocking(move || generate_epub_blocking(title, chapters, save_path))
+        .await
+        .map_err(|e| format!("EPUB generation worker panicked: {e}"))?
+}
+
 #[cfg(not(test))]
 #[tauri::command]
-fn save_companion_text(path: String, content: String) -> Result<(), String> {
+async fn generate_epub(
+    title: String,
+    chapters: Vec<String>,
+    save_path: Option<String>,
+) -> Result<Vec<u8>, String> {
+    generate_epub_async(title, chapters, save_path).await
+}
+
+async fn save_companion_text_async(path: String, content: String) -> Result<(), String> {
     let lower = path.to_ascii_lowercase();
     if !lower.ends_with(".lrc") && !lower.ends_with(".txt") {
         return Err("Only .lrc or .txt companion files are allowed".to_string());
     }
-    std::fs::write(&path, content.as_bytes()).map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::write(&path, content.as_bytes()).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Companion text save worker panicked: {e}"))?
+}
+
+#[cfg(not(test))]
+#[tauri::command]
+async fn save_companion_text(path: String, content: String) -> Result<(), String> {
+    save_companion_text_async(path, content).await
 }
 
 /// 异步后台流式导出莫尔斯 16-bit PCM WAV 音频文件
@@ -218,4 +243,219 @@ pub fn run() {
             handle_app_exit(app_handle);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::future::Future;
+    use std::path::PathBuf;
+    use std::pin::Pin;
+    use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+    fn make_temp_dir(label: &str) -> PathBuf {
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "moyu_lib_test_{}_{}_{}",
+            label,
+            std::process::id(),
+            ts
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn noop_waker() -> Waker {
+        unsafe fn clone(_: *const ()) -> RawWaker {
+            RawWaker::new(std::ptr::null(), &VTABLE)
+        }
+        unsafe fn wake(_: *const ()) {}
+        unsafe fn wake_by_ref(_: *const ()) {}
+        unsafe fn drop(_: *const ()) {}
+        static VTABLE: RawWakerVTable = RawWakerVTable::new(clone, wake, wake_by_ref, drop);
+        unsafe { Waker::from_raw(RawWaker::new(std::ptr::null(), &VTABLE)) }
+    }
+
+    fn build_sample_chapters(count: usize) -> Vec<String> {
+        let group = "12345 67890 ABCDE FGHIJ KLMNO PQRST UVWXY Z1234 ";
+        let body = group.repeat(40);
+        (0..count)
+            .map(|i| format!(r#"<p class="telegram-content">Page {} {}</p>"#, i + 1, body))
+            .collect()
+    }
+
+    #[test]
+    fn test_generate_epub_async_writes_file_and_returns_bytes() {
+        let dir = make_temp_dir("epub_async");
+        let chapters = build_sample_chapters(3);
+        let out_path = dir.join("sample.epub");
+
+        tauri::async_runtime::block_on(async {
+            let bytes = generate_epub_async("Test Book".to_string(), chapters.clone(), None)
+                .await
+                .unwrap();
+            assert!(bytes.starts_with(b"PK"), "EPUB output must be a valid ZIP archive");
+
+            let empty = generate_epub_async(
+                "Test Book".to_string(),
+                chapters,
+                Some(out_path.to_string_lossy().into_owned()),
+            )
+            .await
+            .unwrap();
+            assert!(empty.is_empty());
+        });
+
+        let written = std::fs::read(&out_path).unwrap();
+        assert!(written.starts_with(b"PK"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_save_companion_text_async_validates_extension_and_writes() {
+        let dir = make_temp_dir("companion_async");
+        let lrc_path = dir.join("practice.LRC");
+        let txt_path = dir.join("notes.txt");
+        let bad_path = dir.join("forbidden.exe");
+
+        tauri::async_runtime::block_on(async {
+            save_companion_text_async(
+                lrc_path.to_string_lossy().into_owned(),
+                "[00:00.00]CQ CQ".to_string(),
+            )
+            .await
+            .unwrap();
+
+            save_companion_text_async(
+                txt_path.to_string_lossy().into_owned(),
+                "hello".to_string(),
+            )
+            .await
+            .unwrap();
+
+            let err = save_companion_text_async(
+                bad_path.to_string_lossy().into_owned(),
+                "nope".to_string(),
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(err, "Only .lrc or .txt companion files are allowed");
+        });
+
+        assert_eq!(std::fs::read_to_string(&lrc_path).unwrap(), "[00:00.00]CQ CQ");
+        assert_eq!(std::fs::read_to_string(&txt_path).unwrap(), "hello");
+        assert!(!bad_path.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Repeatable before-and-after benchmark measuring caller-thread blocking time for:
+    /// 1) save_reading_progress with simulated 50ms disk latency
+    /// 2) generate_epub with a 150-chapter payload
+    ///
+    /// Run with: `cargo test -- --ignored benchmark_main_thread_blocking --nocapture`
+    #[test]
+    #[ignore]
+    fn benchmark_main_thread_blocking() {
+        let dir = make_temp_dir("benchmark");
+        let progress_path = dir.join(atomic_store::READING_SETTINGS_FILE);
+        let epub_path = dir.join("bench.epub");
+        let simulated_disk_latency = Duration::from_millis(50);
+        let chapters = build_sample_chapters(150);
+
+        // 1. Reading progress: BEFORE (synchronous on caller thread)
+        let sync_progress_start = Instant::now();
+        std::thread::sleep(simulated_disk_latency);
+        atomic_store::write_reading_progress_to_file(
+            &progress_path,
+            "bench_sync",
+            serde_json::json!(1234),
+        )
+        .unwrap();
+        let sync_progress_main_thread = sync_progress_start.elapsed();
+
+        // 1. Reading progress: AFTER (async spawn_blocking dispatch overhead on caller thread)
+        let store = atomic_store::ReadingProgressStore::default();
+        let (async_progress_dispatch, async_progress_total) = tauri::async_runtime::block_on(async {
+            let path_clone = progress_path.clone();
+            let mut fut = Box::pin(store.run_blocking_with_lock(
+                "获取阅读进度写入锁失败",
+                "阅读进度保存任务异常中断",
+                move || {
+                    std::thread::sleep(simulated_disk_latency);
+                    atomic_store::write_reading_progress_to_file(
+                        &path_clone,
+                        "bench_async",
+                        serde_json::json!(5678),
+                    )
+                },
+            ));
+            let waker = noop_waker();
+            let mut cx = Context::from_waker(&waker);
+            let dispatch_start = Instant::now();
+            let first_poll = Pin::as_mut(&mut fut).poll(&mut cx);
+            let dispatch_elapsed = dispatch_start.elapsed();
+            assert!(
+                matches!(first_poll, Poll::Pending),
+                "Expected async save_reading_progress to yield immediately to worker thread"
+            );
+            fut.await.unwrap();
+            (dispatch_elapsed, dispatch_start.elapsed())
+        });
+
+        // 2. EPUB generation: BEFORE (synchronous on caller thread)
+        let sync_epub_start = Instant::now();
+        generate_epub_blocking(
+            "Benchmark Book".to_string(),
+            chapters.clone(),
+            Some(epub_path.to_string_lossy().into_owned()),
+        )
+        .unwrap();
+        let sync_epub_main_thread = sync_epub_start.elapsed();
+
+        // 2. EPUB generation: AFTER (async spawn_blocking dispatch overhead on caller thread)
+        let (async_epub_dispatch, async_epub_total) = tauri::async_runtime::block_on(async {
+            let mut fut = Box::pin(generate_epub_async(
+                "Benchmark Book".to_string(),
+                chapters,
+                Some(epub_path.to_string_lossy().into_owned()),
+            ));
+            let waker = noop_waker();
+            let mut cx = Context::from_waker(&waker);
+            let dispatch_start = Instant::now();
+            let first_poll = Pin::as_mut(&mut fut).poll(&mut cx);
+            let dispatch_elapsed = dispatch_start.elapsed();
+            assert!(
+                matches!(first_poll, Poll::Pending),
+                "Expected async generate_epub to yield immediately to worker thread"
+            );
+            fut.await.unwrap();
+            (dispatch_elapsed, dispatch_start.elapsed())
+        });
+
+        println!(
+            "[benchmark] save_reading_progress (50ms simulated disk latency): before_main_thread={:?}, after_main_thread_dispatch={:?}, after_total={:?}",
+            sync_progress_main_thread, async_progress_dispatch, async_progress_total
+        );
+        println!(
+            "[benchmark] generate_epub (150 chapters): before_main_thread={:?}, after_main_thread_dispatch={:?}, after_total={:?}",
+            sync_epub_main_thread, async_epub_dispatch, async_epub_total
+        );
+
+        assert!(
+            async_progress_dispatch < Duration::from_millis(5),
+            "Expected sub-5ms main-thread dispatch for save_reading_progress, got {:?}",
+            async_progress_dispatch
+        );
+        assert!(
+            async_epub_dispatch < Duration::from_millis(5),
+            "Expected sub-5ms main-thread dispatch for generate_epub, got {:?}",
+            async_epub_dispatch
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

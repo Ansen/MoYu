@@ -2,7 +2,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 #[cfg(not(test))]
 use tauri::{AppHandle, Manager, State};
@@ -16,7 +16,55 @@ static TMP_FILE_SEQ: AtomicU64 = AtomicU64::new(0);
 /// 托管在 Tauri State 中的阅读进度原子存储锁，串行化对 moyu-reader-settings.json 的读写
 #[derive(Default)]
 pub struct ReadingProgressStore {
-    persist_lock: Mutex<()>,
+    persist_lock: Arc<Mutex<()>>,
+}
+
+impl ReadingProgressStore {
+    pub(crate) async fn run_blocking_with_lock<F, T>(
+        &self,
+        lock_err: &'static str,
+        join_err: &'static str,
+        op: F,
+    ) -> Result<T, String>
+    where
+        F: FnOnce() -> Result<T, String> + Send + 'static,
+        T: Send + 'static,
+    {
+        let lock = Arc::clone(&self.persist_lock);
+        tauri::async_runtime::spawn_blocking(move || {
+            let _guard = lock.lock().map_err(|_| lock_err.to_string())?;
+            op()
+        })
+        .await
+        .map_err(|e| format!("{join_err}: {e}"))?
+    }
+
+    pub async fn load_from_path(
+        &self,
+        path: PathBuf,
+        book_id: String,
+    ) -> Result<Option<serde_json::Value>, String> {
+        self.run_blocking_with_lock(
+            "获取阅读进度读取锁失败",
+            "阅读进度读取任务异常中断",
+            move || read_reading_progress_from_file(&path, &book_id),
+        )
+        .await
+    }
+
+    pub async fn save_to_path(
+        &self,
+        path: PathBuf,
+        book_id: String,
+        value: serde_json::Value,
+    ) -> Result<(), String> {
+        self.run_blocking_with_lock(
+            "获取阅读进度写入锁失败",
+            "阅读进度保存任务异常中断",
+            move || write_reading_progress_to_file(&path, &book_id, value),
+        )
+        .await
+    }
 }
 
 fn rename_with_retry(from: &Path, to: &Path) -> std::io::Result<()> {
@@ -352,34 +400,26 @@ fn reading_settings_path(app: &AppHandle) -> Result<PathBuf, String> {
 /// 读取指定书籍的阅读进度（使用原子存储锁避免与写入竞态）
 #[cfg(not(test))]
 #[tauri::command]
-pub fn load_reading_progress(
+pub async fn load_reading_progress(
     app: AppHandle,
     state: State<'_, ReadingProgressStore>,
     book_id: String,
 ) -> Result<Option<serde_json::Value>, String> {
-    let _guard = state
-        .persist_lock
-        .lock()
-        .map_err(|_| "获取阅读进度读取锁失败".to_string())?;
     let path = reading_settings_path(&app)?;
-    read_reading_progress_from_file(&path, &book_id)
+    state.load_from_path(path, book_id).await
 }
 
 /// 保存指定书籍的阅读进度（全量原子写盘，抗直接关机/强杀截断）
 #[cfg(not(test))]
 #[tauri::command]
-pub fn save_reading_progress(
+pub async fn save_reading_progress(
     app: AppHandle,
     state: State<'_, ReadingProgressStore>,
     book_id: String,
     value: serde_json::Value,
 ) -> Result<(), String> {
-    let _guard = state
-        .persist_lock
-        .lock()
-        .map_err(|_| "获取阅读进度写入锁失败".to_string())?;
     let path = reading_settings_path(&app)?;
-    write_reading_progress_to_file(&path, &book_id, value)
+    state.save_to_path(path, book_id, value).await
 }
 
 #[cfg(test)]
@@ -750,6 +790,68 @@ mod tests {
             read_reading_progress_from_file(&path, "bookA").unwrap(),
             Some(serde_json::json!(420))
         );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_reading_progress_store_offloads_to_worker_thread_and_serializes_concurrent_writes() {
+        let dir = make_temp_dir("async_concurrent");
+        let path = dir.join(READING_SETTINGS_FILE);
+        fs::write(&path, r#"{"custom_key":"preserve"}"#).unwrap();
+
+        let store = Arc::new(ReadingProgressStore::default());
+        let caller_thread = std::thread::current().id();
+
+        tauri::async_runtime::block_on(async {
+            let worker_thread = store
+                .run_blocking_with_lock("lock err", "join err", || Ok(std::thread::current().id()))
+                .await
+                .unwrap();
+            assert_ne!(
+                worker_thread, caller_thread,
+                "ReadingProgressStore work must run on a spawn_blocking worker thread, not the caller thread"
+            );
+
+            let book_count = 12_usize;
+            let mut handles = Vec::with_capacity(book_count * 2);
+            for i in 0..book_count {
+                let store_write = Arc::clone(&store);
+                let path_write = path.clone();
+                handles.push(tauri::async_runtime::spawn(async move {
+                    store_write
+                        .save_to_path(path_write, format!("book_{i}"), serde_json::json!(i * 100))
+                        .await
+                }));
+
+                let store_read = Arc::clone(&store);
+                let path_read = path.clone();
+                handles.push(tauri::async_runtime::spawn(async move {
+                    let _ = store_read
+                        .load_from_path(path_read, format!("book_{i}"))
+                        .await?;
+                    Ok(())
+                }));
+            }
+
+            for handle in handles {
+                handle.await.unwrap().unwrap();
+            }
+
+            for i in 0..book_count {
+                let loaded = store
+                    .load_from_path(path.clone(), format!("book_{i}"))
+                    .await
+                    .unwrap();
+                assert_eq!(loaded, Some(serde_json::json!(i * 100)));
+            }
+        });
+
+        let parsed: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(parsed["custom_key"], serde_json::json!("preserve"));
+        for i in 0..12_usize {
+            assert_eq!(parsed[format!("progress_book_{i}")], serde_json::json!(i * 100));
+        }
 
         let _ = fs::remove_dir_all(&dir);
     }
