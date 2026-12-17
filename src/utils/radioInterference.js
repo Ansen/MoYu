@@ -1,6 +1,8 @@
 import audioPlayer from './audioPlayer.js';
 import { getCharMorseCode } from './morseCode.js';
 
+const FALLBACK_WORDS = ['CQ', 'TEST', '5NN', '73', 'QRZ', 'DE', 'UR', 'RST', 'TU', 'BK'];
+
 /**
  * 真实短波电台（HF/CW）高拟真通联干扰仿真引擎 (RadioInterferenceEngine)
  * 
@@ -44,6 +46,8 @@ class RadioInterferenceEngine {
     this.isInitialized = false;
     this._initPromise = null; // 并发初始化互斥锁
     this.currentText = ''; // 当前练习正文内容 (供 QRM 提取上下文片段)
+    this._qrmCacheSource = ''; // 已过滤缓存对应的源文本
+    this._qrmValidText = ''; // 过滤后的大写字母数字缓存池
 
     // 干扰模式开关 (默认全部启用)
     this.modes = {
@@ -280,25 +284,21 @@ class RadioInterferenceEngine {
    * 若无有效正文则回退无线电通联高频缩语。
    */
   _getQrmTextSnippet() {
-    const rawText = (this.currentText || audioPlayer.session?.text || '').trim();
-    // 过滤提取有效莫尔斯字母与数字
-    const validChars = [];
-    for (let i = 0; i < rawText.length; i++) {
-      const ch = rawText[i].toUpperCase();
-      if (/[A-Z0-9]/.test(ch)) {
-        validChars.push(ch);
-      }
+    const sourceText = this.currentText || audioPlayer.session?.text || '';
+    if (sourceText !== this._qrmCacheSource) {
+      this._qrmValidText = sourceText.toUpperCase().replace(/[^A-Z0-9]+/g, '');
+      this._qrmCacheSource = sourceText;
     }
 
-    if (validChars.length >= 2) {
-      const snippetLen = Math.min(validChars.length, 2 + Math.floor(Math.random() * 3)); // 2 ~ 4 字符
-      const maxStart = validChars.length - snippetLen;
+    const validLen = this._qrmValidText.length;
+    if (validLen >= 2) {
+      const snippetLen = Math.min(validLen, 2 + Math.floor(Math.random() * 3)); // 2 ~ 4 字符
+      const maxStart = validLen - snippetLen;
       const startIdx = Math.floor(Math.random() * (maxStart + 1));
-      return validChars.slice(startIdx, startIdx + snippetLen).join('');
+      return this._qrmValidText.slice(startIdx, startIdx + snippetLen);
     }
 
     // 回退无线电典型缩语与呼叫
-    const FALLBACK_WORDS = ['CQ', 'TEST', '5NN', '73', 'QRZ', 'DE', 'UR', 'RST', 'TU', 'BK'];
     return FALLBACK_WORDS[Math.floor(Math.random() * FALLBACK_WORDS.length)];
   }
 
@@ -471,8 +471,10 @@ class RadioInterferenceEngine {
    * 同步当前练习正文内容 (供 QRM 提取上下文片段生成同质认知干扰)
    */
   setCurrentText(text) {
-    if (typeof text === 'string') {
+    if (typeof text === 'string' && text !== this.currentText) {
       this.currentText = text;
+      this._qrmCacheSource = '';
+      this._qrmValidText = '';
     }
   }
 
@@ -536,6 +538,8 @@ class RadioInterferenceEngine {
     }
     this.audioContext = null;
     this.isInitialized = false;
+    this._qrmCacheSource = '';
+    this._qrmValidText = '';
   }
 }
 
