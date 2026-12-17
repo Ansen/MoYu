@@ -72,5 +72,19 @@ export function testMarkersConfig() {
   assert.deepStrictEqual(res4.rawTokens, ['8888', '9999']);
   console.log('✓ parseTelegramContent correctly stripped multi-word markers with spaces (=== === and AR SK).');
 
+  // 5. Test natural English telegrams do not swallow lowercase/titlecase words or pronoun "I"
+  const res5 = parseTelegramContent('=== as prescribed by Chinas Constitution iii');
+  assert.strictEqual(res5.startMarker, '===', 'Should only detect === and not swallow "as"');
+  assert.strictEqual(res5.endMarker, 'iii', 'Should detect iii as endMarker');
+  assert.strictEqual(res5.rawTokens[0], 'as', 'First body token must preserve "as"');
+  assert.strictEqual(res5.cleanText, 'as prescribed by Chinas Constitution');
+  console.log('✓ parseTelegramContent preserved leading lowercase word "as" after ===.');
+
+  const res6 = parseTelegramContent('=== As we know I iii');
+  assert.strictEqual(res6.startMarker, '===', 'Should only detect === and not swallow "As"');
+  assert.strictEqual(res6.endMarker, 'iii', 'Should only detect iii and not swallow pronoun "I"');
+  assert.strictEqual(res6.cleanText, 'As we know I');
+  console.log('✓ parseTelegramContent preserved "As" and trailing pronoun "I" before iii.');
+
   console.log('All Transmission Markers tests passed successfully!\n');
 }

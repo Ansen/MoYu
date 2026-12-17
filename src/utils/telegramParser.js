@@ -5,8 +5,10 @@
  * 3. 严格保障正文字组排版 100% 纯净，对齐 10 列网格
  */
 
-const START_MARKER_REGEX = /^(=+|KA|HR|BT|CT|CQ|DE|AS)$/i;
-const END_MARKER_REGEX = /^(iii|[iI]{1,5}|AR|SK|K|\+|\.|\/|=+|BT)$/i;
+// 报头起始符：符号型（===）或全大写电报简语，区分大小写以避免吞掉英文正文词（如 "as" / "As"）
+const START_MARKER_REGEX = /^(=+|KA|HR|BT|CT|CQ|DE|AS)$/;
+// 报尾结束符：2~5 个连续 i/I、符号型或全大写电报简语，排除单个 "i"/"I" 避免吞掉英文代词 "I"
+const END_MARKER_REGEX = /^([iI]{2,5}|AR|SK|K|\+|\.|\/|=+|BT)$/;
 
 export function parseTelegramContent(rawText) {
   if (!rawText || typeof rawText !== 'string') {
