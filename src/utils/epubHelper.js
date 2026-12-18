@@ -162,20 +162,45 @@ export async function getEpubChapterMeta(filePath) {
   }
 }
 
+const DEFAULT_EPUB_CONCURRENCY = 4;
+
+function normalizeEpubConcurrency(value, fallback = DEFAULT_EPUB_CONCURRENCY) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 1) return fallback;
+  return Math.max(1, Math.floor(parsed));
+}
+
 /**
  * 离线提取整本 EPUB 的指定（或全部）章节标题与正文，并立即释放 DOM 资源以保持低内存占用
  * @param {string} filePath
  * @param {number[]|null} selectedIndices - 可选 0-based 章节索引数组，传 null 时提取全部章节
+ * @param {number|{ concurrency?: number, readFile?: Function, createBook?: Function }} [concurrencyOrOptions=4] - 可选并发上限或配置对象
  * @returns {Promise<Array<{ index: number, label: string, text: string }>>}
  */
-export async function extractEpubChapters(filePath, selectedIndices = null) {
-  const [{ default: ePub }, { readFile }] = await Promise.all([
-    import('epubjs'),
-    import('@tauri-apps/plugin-fs')
-  ]);
+export async function extractEpubChapters(
+  filePath,
+  selectedIndices = null,
+  concurrencyOrOptions = DEFAULT_EPUB_CONCURRENCY
+) {
+  const opts = typeof concurrencyOrOptions === 'object' && concurrencyOrOptions !== null
+    ? concurrencyOrOptions
+    : { concurrency: concurrencyOrOptions };
+  const maxConcurrency = normalizeEpubConcurrency(opts.concurrency, DEFAULT_EPUB_CONCURRENCY);
 
-  const fileData = await readFile(filePath);
-  const book = ePub(fileData.buffer);
+  let createBookFn = opts.createBook;
+  let readFileFn = opts.readFile;
+
+  if (!createBookFn || !readFileFn) {
+    const [epubMod, fsMod] = await Promise.all([
+      createBookFn ? null : import('epubjs'),
+      readFileFn ? null : import('@tauri-apps/plugin-fs')
+    ]);
+    if (!createBookFn) createBookFn = epubMod.default;
+    if (!readFileFn) readFileFn = fsMod.readFile;
+  }
+
+  const fileData = await readFileFn(filePath);
+  const book = createBookFn(fileData.buffer);
 
   try {
     await book.ready;
@@ -185,24 +210,56 @@ export async function extractEpubChapters(filePath, selectedIndices = null) {
     const flatToc = flattenEpubToc(nav?.toc || []);
     const selectedSet = Array.isArray(selectedIndices) ? new Set(selectedIndices) : null;
 
-    const chapters = [];
+    const tasks = [];
     for (let idx = 0; idx < spineItems.length; idx++) {
       if (selectedSet && !selectedSet.has(idx)) continue;
 
       const section = spine.get(idx);
       if (!section) continue;
 
-      const label = resolveChapterLabel(section.href, flatToc, idx);
+      tasks.push({
+        idx,
+        section,
+        label: resolveChapterLabel(section.href, flatToc, idx)
+      });
+    }
 
-      try {
-        const doc = await section.load(book.load.bind(book));
-        const text = extractTextFromEpubDoc(doc, label);
-        chapters.push({ index: idx, label, text });
-      } finally {
-        if (typeof section.unload === 'function') {
-          try { section.unload(); } catch {}
+    if (tasks.length === 0) {
+      return [];
+    }
+
+    const chapters = new Array(tasks.length);
+    const workerCount = Math.min(maxConcurrency, tasks.length);
+    const boundLoad = book.load.bind(book);
+    let nextTaskIndex = 0;
+    let firstError = null;
+
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (true) {
+        if (firstError) break;
+        const taskIndex = nextTaskIndex++;
+        if (taskIndex >= tasks.length) break;
+
+        const { idx, section, label } = tasks[taskIndex];
+        try {
+          const doc = await section.load(boundLoad);
+          const text = extractTextFromEpubDoc(doc, label);
+          chapters[taskIndex] = { index: idx, label, text };
+        } catch (err) {
+          if (!firstError) firstError = err;
+          break;
+        } finally {
+          if (typeof section.unload === 'function') {
+            try { section.unload(); } catch {}
+          }
         }
       }
+    });
+
+    await Promise.all(workers);
+
+    if (firstError) {
+      throw firstError;
     }
 
     return chapters;

@@ -377,7 +377,7 @@ export async function exportMorseMp3File({
     onProgress({ percent: 40, text: `正在编码 MP3: ${title}` });
   }
 
-  await invoke('export_morse_mp3', {
+  const mp3Promise = invoke('export_morse_mp3', {
     path: filePath,
     pulses,
     freq: safeFreq,
@@ -387,7 +387,12 @@ export async function exportMorseMp3File({
   });
 
   if (includeLrc) {
-    await writeCompanionLrcFile(filePath, normalizedQueue, title);
+    await Promise.all([
+      mp3Promise,
+      writeCompanionLrcFile(filePath, normalizedQueue, title)
+    ]);
+  } else {
+    await mp3Promise;
   }
 
   if (onProgress) {
