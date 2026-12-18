@@ -632,4 +632,40 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
+
+  // Mobile Navigation Drawer (Accessible Reflow)
+  const mobileNavToggle = document.getElementById('mobile-nav-toggle');
+  const mobileNavPanel = document.getElementById('mobile-nav-panel');
+  if (mobileNavToggle && mobileNavPanel) {
+    const setMobileNavOpen = (open, restoreFocus = false) => {
+      mobileNavPanel.classList.toggle('open', open);
+      mobileNavPanel.hidden = !open;
+      mobileNavPanel.setAttribute('aria-hidden', String(!open));
+      mobileNavToggle.setAttribute('aria-expanded', String(open));
+      if (!open && restoreFocus) {
+        mobileNavToggle.focus();
+      }
+    };
+
+    mobileNavToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setMobileNavOpen(!mobileNavPanel.classList.contains('open'));
+    });
+
+    document.addEventListener('click', (e) => {
+      if (mobileNavPanel.classList.contains('open') && !mobileNavPanel.contains(e.target) && !mobileNavToggle.contains(e.target)) {
+        setMobileNavOpen(false);
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && mobileNavPanel.classList.contains('open')) {
+        setMobileNavOpen(false, true);
+      }
+    });
+
+    mobileNavPanel.querySelectorAll('.mobile-nav-link').forEach((link) => {
+      link.addEventListener('click', () => setMobileNavOpen(false));
+    });
+  }
 });

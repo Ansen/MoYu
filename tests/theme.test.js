@@ -86,11 +86,13 @@ export function testThemeConfig() {
   }
   console.log(`✓ All ${requiredTokens.length} semantic CSS tokens defined in both :root and .dark.`);
 
-  // Verify index.html & Rust window_state.rs stay aligned with THEME_WINDOW_BG / THEME_META_COLOR
+  // Verify index.html, public/theme-init.js & Rust window_state.rs stay aligned with THEME_WINDOW_BG / THEME_META_COLOR
   const indexHtml = fs.readFileSync(path.resolve('index.html'), 'utf8');
-  assert.ok(indexHtml.includes(THEME_WINDOW_BG.dark), 'index.html missing dark window bg');
-  assert.ok(indexHtml.includes(THEME_WINDOW_BG.light), 'index.html missing light window bg');
-  assert.ok(indexHtml.includes(THEME_META_COLOR.dark), 'index.html missing dark meta theme color');
+  const themeInitJs = fs.readFileSync(path.resolve('public/theme-init.js'), 'utf8');
+  assert.ok(indexHtml.includes('/theme-init.js'), 'index.html missing external theme-init.js script');
+  assert.ok(themeInitJs.includes(THEME_WINDOW_BG.dark), 'theme-init.js missing dark window bg');
+  assert.ok(themeInitJs.includes(THEME_WINDOW_BG.light), 'theme-init.js missing light window bg');
+  assert.ok(themeInitJs.includes(THEME_META_COLOR.dark), 'theme-init.js missing dark meta theme color');
 
   const windowStateRs = fs.readFileSync(path.resolve('src-tauri/src/window_state.rs'), 'utf8');
   assert.ok(windowStateRs.includes('(0x1e, 0x1e, 0x1e, 255)'), 'window_state.rs dark rgba out of sync');

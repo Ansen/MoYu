@@ -43,8 +43,18 @@ export default function TrainingHistoryModal({
       setStats(getAggregatedTrainingStats());
       setHistoryList(getTrainingHistory());
     });
-    return () => unsubscribe();
-  }, [isOpen]);
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [isOpen, onClose]);
 
   // 全键盘全景热力图矩阵计算 (A-Z, 0-9 加上任何测试过的特殊符号)
   const fullHeatmapList = useMemo(() => {

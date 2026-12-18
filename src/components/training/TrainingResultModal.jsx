@@ -1,9 +1,21 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Award, CheckCircle2, RotateCcw, X, Activity, Zap, BarChart2, Lightbulb, Sparkles, AlertTriangle, TrendingUp } from 'lucide-react';
 import { useI18n } from '../../i18n';
 
 export default function TrainingResultModal({ isOpen, onClose, onRetry, onOpenHistory, onStartWeakPractice, result, wpm }) {
   const { t } = useI18n();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [isOpen, onClose]);
 
   if (!isOpen || !result) return null;
 

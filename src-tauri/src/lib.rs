@@ -1,6 +1,9 @@
 use epub_builder::{EpubBuilder, EpubContent, ReferenceType, ZipLibrary};
+use std::path::{Component, Path, PathBuf};
 #[cfg(not(test))]
 use tauri::Manager;
+#[cfg(not(test))]
+use tauri_plugin_fs::FsExt;
 
 #[cfg_attr(test, allow(dead_code))]
 mod atomic_store;
@@ -101,14 +104,98 @@ async fn generate_epub_async(
         .map_err(|e| format!("EPUB generation worker panicked: {e}"))?
 }
 
+/// 校验并规范化导出文件路径：禁止控制字符、扩展名白名单、禁止 `..` 路径穿越、
+/// 禁止覆写符号链接，并对最近已存在祖先目录执行 canonicalize 防符号链接逃逸。
+fn resolve_safe_export_path(raw_path: &str, allowed_exts: &[&str]) -> Result<PathBuf, String> {
+    if raw_path.trim().is_empty() || raw_path.chars().any(char::is_control) {
+        return Err("Invalid export path".to_string());
+    }
+    let path = Path::new(raw_path);
+    if !path.is_absolute() {
+        return Err("Export path must be absolute".to_string());
+    }
+    for comp in path.components() {
+        if matches!(comp, Component::ParentDir) {
+            return Err("Path traversal ('..') is not allowed in export path".to_string());
+        }
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .ok_or_else(|| "Export path must have a valid file extension".to_string())?;
+    if !allowed_exts.iter().any(|allowed| *allowed == ext) {
+        return Err(format!("Unsupported export file extension '.{ext}'"));
+    }
+    if path.file_name().is_none() {
+        return Err("Export path must specify a file name".to_string());
+    }
+    // 若目标路径已存在，拒绝通过符号链接覆写作用域外文件
+    if let Ok(meta) = std::fs::symlink_metadata(path) {
+        if meta.file_type().is_symlink() || meta.is_dir() {
+            return Err("Export target cannot be a symlink or directory".to_string());
+        }
+    }
+
+    // 向上查找最近已存在的祖先目录并解析真实物理路径（防止目录符号链接逃逸）
+    let mut existing = path.to_path_buf();
+    let mut trailing = Vec::new();
+    while !existing.exists() {
+        let name = existing
+            .file_name()
+            .ok_or_else(|| "Export path has no valid existing ancestor directory".to_string())?
+            .to_os_string();
+        trailing.push(name);
+        if !existing.pop() {
+            return Err("Export path has no valid existing ancestor directory".to_string());
+        }
+    }
+    let mut canonical = std::fs::canonicalize(&existing)
+        .map_err(|e| format!("Failed to resolve export directory: {e}"))?;
+    for seg in trailing.into_iter().rev() {
+        canonical.push(seg);
+    }
+    Ok(canonical)
+}
+
+#[cfg(not(test))]
+fn validate_export_path(
+    app: &tauri::AppHandle,
+    raw_path: &str,
+    allowed_exts: &[&str],
+    allow_companion_audio: bool,
+) -> Result<PathBuf, String> {
+    let canonical = resolve_safe_export_path(raw_path, allowed_exts)?;
+    let scope = app.fs_scope();
+    let mut allowed = scope.is_allowed(&canonical);
+    if !allowed && allow_companion_audio {
+        // 单文件保存对话框仅将所选 .mp3/.wav 授权入 FsScope，此处安全允许同目录同主名的伴随 .lrc/.txt
+        allowed = scope.is_allowed(canonical.with_extension("mp3"))
+            || scope.is_allowed(canonical.with_extension("wav"));
+    }
+    if !allowed {
+        return Err("Export path is outside the allowed filesystem scope".to_string());
+    }
+    Ok(canonical)
+}
+
 #[cfg(not(test))]
 #[tauri::command]
 async fn generate_epub(
+    app: tauri::AppHandle,
     title: String,
     chapters: Vec<String>,
     save_path: Option<String>,
 ) -> Result<Vec<u8>, String> {
-    generate_epub_async(title, chapters, save_path).await
+    let validated_path = match save_path {
+        Some(raw) => Some(
+            validate_export_path(&app, &raw, &["epub"], false)?
+                .to_string_lossy()
+                .into_owned(),
+        ),
+        None => None,
+    };
+    generate_epub_async(title, chapters, validated_path).await
 }
 
 async fn save_companion_text_async(path: String, content: String) -> Result<(), String> {
@@ -125,22 +212,33 @@ async fn save_companion_text_async(path: String, content: String) -> Result<(), 
 
 #[cfg(not(test))]
 #[tauri::command]
-async fn save_companion_text(path: String, content: String) -> Result<(), String> {
-    save_companion_text_async(path, content).await
+async fn save_companion_text(
+    app: tauri::AppHandle,
+    path: String,
+    content: String,
+) -> Result<(), String> {
+    let validated = validate_export_path(&app, &path, &["lrc", "txt"], true)?
+        .to_string_lossy()
+        .into_owned();
+    save_companion_text_async(validated, content).await
 }
 
 /// 异步后台流式导出莫尔斯 16-bit PCM WAV 音频文件
 #[cfg(not(test))]
 #[tauri::command]
 async fn export_morse_wav(
+    app: tauri::AppHandle,
     path: String,
     pulses: Vec<MorsePulse>,
     freq: f64,
     sample_rate: u32,
     total_duration_ms: f64,
 ) -> Result<(), String> {
+    let validated = validate_export_path(&app, &path, &["wav"], false)?
+        .to_string_lossy()
+        .into_owned();
     tauri::async_runtime::spawn_blocking(move || {
-        write_morse_wav_file(&path, &pulses, freq, sample_rate, total_duration_ms)
+        write_morse_wav_file(&validated, &pulses, freq, sample_rate, total_duration_ms)
     })
     .await
     .map_err(|e| format!("WAV export worker panicked: {e}"))?
@@ -150,6 +248,7 @@ async fn export_morse_wav(
 #[cfg(not(test))]
 #[tauri::command]
 async fn export_morse_mp3(
+    app: tauri::AppHandle,
     path: String,
     pulses: Vec<MorsePulse>,
     freq: f64,
@@ -157,9 +256,12 @@ async fn export_morse_mp3(
     total_duration_ms: f64,
     bitrate_kbps: Option<u16>,
 ) -> Result<(), String> {
+    let validated = validate_export_path(&app, &path, &["mp3"], false)?
+        .to_string_lossy()
+        .into_owned();
     let bitrate = bitrate_kbps.unwrap_or(96);
     tauri::async_runtime::spawn_blocking(move || {
-        write_morse_mp3_file(&path, &pulses, freq, sample_rate, total_duration_ms, bitrate)
+        write_morse_mp3_file(&validated, &pulses, freq, sample_rate, total_duration_ms, bitrate)
     })
     .await
     .map_err(|e| format!("MP3 export worker panicked: {e}"))?
@@ -167,11 +269,14 @@ async fn export_morse_mp3(
 
 #[cfg(not(test))]
 #[tauri::command]
-fn toggle_devtools(window: tauri::WebviewWindow) {
-    if window.is_devtools_open() {
-        window.close_devtools();
-    } else {
-        window.open_devtools();
+fn toggle_devtools(#[allow(unused_variables)] window: tauri::WebviewWindow) {
+    #[cfg(debug_assertions)]
+    {
+        if window.is_devtools_open() {
+            window.close_devtools();
+        } else {
+            window.open_devtools();
+        }
     }
 }
 
@@ -455,6 +560,25 @@ mod tests {
             "Expected sub-5ms main-thread dispatch for generate_epub, got {:?}",
             async_epub_dispatch
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolve_safe_export_path_blocks_traversal_and_invalid_extensions() {
+        let dir = std::env::temp_dir().join(format!("moyu-export-guard-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let traversal = dir.join("..").join("escape.mp3");
+        assert!(resolve_safe_export_path(traversal.to_str().unwrap(), &["mp3"]).is_err());
+        assert!(resolve_safe_export_path("relative/out.mp3", &["mp3"]).is_err());
+
+        let bad_ext = dir.join("payload.exe");
+        assert!(resolve_safe_export_path(bad_ext.to_str().unwrap(), &["mp3", "wav"]).is_err());
+
+        let valid = dir.join("subdir").join("ok.mp3");
+        let resolved = resolve_safe_export_path(valid.to_str().unwrap(), &["mp3"]).unwrap();
+        assert!(resolved.ends_with(Path::new("subdir").join("ok.mp3")));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

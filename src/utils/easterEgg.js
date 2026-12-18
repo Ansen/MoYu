@@ -7,6 +7,9 @@ let lastClickTime = 0;
  * 开发者调试工具彩蛋触发器（连续快速点击 5 次打开/关闭 DevTools）
  */
 export async function handleDevtoolsEasterEgg(e) {
+  if (!import.meta.env.DEV) {
+    return;
+  }
   if (e && typeof e.stopPropagation === 'function') {
     e.stopPropagation();
   }

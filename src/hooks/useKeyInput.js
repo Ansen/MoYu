@@ -634,10 +634,22 @@ export function useKeyInput({
   useEffect(() => {
     if (!enabled) return;
 
-    const onKeyDown = (e) => {
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
-        return;
+    const isInteractiveTarget = (target) => {
+      if (!target || typeof target.closest !== 'function') return false;
+      const tag = target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'A') {
+        return true;
       }
+      if (target.isContentEditable) return true;
+      return Boolean(target.closest('button, a, input, textarea, select, [role="button"], [role="menuitem"], [role="tab"]'));
+    };
+
+    const onKeyDown = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isInteractiveTarget(e.target)) return;
+      try {
+        if (localStorage.getItem('moyu_disable_char_shortcuts') === '1') return;
+      } catch {}
       if (keyTypeRef.current === 'paddle') {
         if (e.code === 'BracketLeft' || e.code === 'KeyZ' || e.code === 'ArrowLeft') {
           e.preventDefault();
@@ -666,9 +678,7 @@ export function useKeyInput({
     };
 
     const onKeyUp = (e) => {
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
-        return;
-      }
+      if (isInteractiveTarget(e.target)) return;
       if (keyTypeRef.current === 'paddle') {
         if (e.code === 'BracketLeft' || e.code === 'KeyZ' || e.code === 'ArrowLeft') {
           e.preventDefault();

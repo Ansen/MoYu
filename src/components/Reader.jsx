@@ -288,10 +288,24 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
     if (engineRef.current) engineRef.current.nextPage();
   }, [stopPlay]);
 
-  // 全局键盘快捷键
+  // 全局键盘快捷键（保护已聚焦的交互控件与组合键，避免空格/单字符键误触发）
   useEffect(() => {
+    const isInteractiveTarget = (target) => {
+      if (!target || typeof target.closest !== 'function') return false;
+      const tag = target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'A') {
+        return true;
+      }
+      if (target.isContentEditable) return true;
+      return Boolean(target.closest('button, a, input, textarea, select, [role="button"], [role="menuitem"], [role="tab"]'));
+    };
+
     const handleKeyDown = (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isInteractiveTarget(e.target)) return;
+      try {
+        if (localStorage.getItem('moyu_disable_char_shortcuts') === '1') return;
+      } catch {}
 
       if (e.key === 'h' || e.key === 'H') {
         e.preventDefault();

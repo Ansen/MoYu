@@ -43,9 +43,27 @@ export default function useHighlighter(onScrollRequest) {
   const lastProcessedNodeIdxRef = useRef(-1);
   const lastScrollCheckTimeRef = useRef(0);
 
-  // 持久化复用的 Range 实例池，杜绝每字符高频 new/createRange
+  // 持久化复用的 Range 与 Highlight 实例池，杜绝每字符高频分配与全量拷贝
   const activeRangeRef = useRef(null);
   const currentSliceRangeRef = useRef(null);
+  const playedHighlightRef = useRef(null);
+  const activeHighlightRef = useRef(null);
+  const highlightWinRef = useRef(null);
+
+  const ensureHighlights = useCallback((win) => {
+    if (!win || !win.CSS || !win.CSS.highlights || typeof win.Highlight !== 'function') {
+      return null;
+    }
+    if (highlightWinRef.current !== win || !playedHighlightRef.current || !activeHighlightRef.current) {
+      playedHighlightRef.current = new win.Highlight();
+      activeHighlightRef.current = new win.Highlight();
+      highlightWinRef.current = win;
+    }
+    return {
+      playedHighlight: playedHighlightRef.current,
+      activeHighlight: activeHighlightRef.current,
+    };
+  }, []);
 
   const clearHighlight = useCallback(() => {
     try {
@@ -57,6 +75,11 @@ export default function useHighlighter(onScrollRequest) {
       lastCharIdxRef.current = 0;
       activeRangeRef.current = null;
       currentSliceRangeRef.current = null;
+      if (playedHighlightRef.current) playedHighlightRef.current.clear();
+      if (activeHighlightRef.current) activeHighlightRef.current.clear();
+      playedHighlightRef.current = null;
+      activeHighlightRef.current = null;
+      highlightWinRef.current = null;
 
       if (textRootRef.current && textRootRef.current.ownerDocument) {
         const doc = textRootRef.current.ownerDocument;
@@ -81,6 +104,8 @@ export default function useHighlighter(onScrollRequest) {
     lastProcessedNodeIdxRef.current = -1;
     activeRangeRef.current = null;
     currentSliceRangeRef.current = null;
+    if (playedHighlightRef.current) playedHighlightRef.current.clear();
+    if (activeHighlightRef.current) activeHighlightRef.current.clear();
   }, []);
 
   const highlightToken = useCallback((token) => {
@@ -146,18 +171,28 @@ export default function useHighlighter(onScrollRequest) {
       lastProcessedNodeIdxRef.current = targetNodeIdx;
     }
 
+    const hasNativeHighlight = !!(win && win.CSS && win.CSS.highlights);
+    const highlights = hasNativeHighlight ? ensureHighlights(win) : null;
+
     // 处理用户倒退或重新 Seek
     if (targetNodeIdx < lastProcessedNodeIdxRef.current) {
       if (targetNodeIdx <= startNodeIdxRef.current) {
         startNodeIdxRef.current = targetNodeIdx;
         startOffsetRef.current = targetOffset;
         completedRangesRef.current = [];
+        if (highlights) highlights.playedHighlight.clear();
       } else {
-        completedRangesRef.current = completedRangesRef.current.slice(0, targetNodeIdx - startNodeIdxRef.current);
+        const keepLen = Math.max(0, targetNodeIdx - startNodeIdxRef.current);
+        const removed = completedRangesRef.current.splice(keepLen);
+        if (highlights) {
+          for (let rIdx = 0; rIdx < removed.length; rIdx++) {
+            highlights.playedHighlight.delete(removed[rIdx]);
+          }
+        }
       }
       lastProcessedNodeIdxRef.current = targetNodeIdx;
     } 
-    // 跨越节点向前推进时，将中间走完的节点增量封存到 completedRanges
+    // 跨越节点向前推进时，将中间走完的节点增量封存到 completedRanges 与持久化 Highlight
     else if (targetNodeIdx > lastProcessedNodeIdxRef.current) {
       for (let pIdx = lastProcessedNodeIdxRef.current; pIdx < targetNodeIdx; pIdx++) {
         const prevN = nodes[pIdx];
@@ -169,6 +204,7 @@ export default function useHighlighter(onScrollRequest) {
           completedRange.setStart(prevN.node, sOffset);
           completedRange.setEnd(prevN.node, eOffset);
           completedRangesRef.current.push(completedRange);
+          if (highlights) highlights.playedHighlight.add(completedRange);
         }
       }
       lastProcessedNodeIdxRef.current = targetNodeIdx;
@@ -182,37 +218,48 @@ export default function useHighlighter(onScrollRequest) {
     targetRange.setStart(targetNode, targetOffset);
     targetRange.setEnd(targetNode, targetOffset + 1);
 
-    const hasNativeHighlight = !!(win && win.CSS && win.CSS.highlights);
-
-    if (hasNativeHighlight) {
+    if (highlights) {
       try {
-        // 3. 复用持久化的 currentSliceRangeRef (0 临时 Range 对象分配)
+        const { playedHighlight, activeHighlight } = highlights;
+
+        // 3. 复用持久化的 currentSliceRangeRef (0 临时 Range/Highlight 对象分配)
         const isCurrentStart = targetNodeIdx === startNodeIdxRef.current;
         const curStartOffset = isCurrentStart ? startOffsetRef.current : 0;
         const curEndOffset = targetOffset;
 
         if (!currentSliceRangeRef.current || currentSliceRangeRef.current.startContainer?.ownerDocument !== doc) {
+          if (currentSliceRangeRef.current) playedHighlight.delete(currentSliceRangeRef.current);
           currentSliceRangeRef.current = doc.createRange();
         }
         const currentSliceRange = currentSliceRangeRef.current;
 
-        const playedRanges = [...completedRangesRef.current];
         if (curEndOffset > curStartOffset) {
           currentSliceRange.setStart(targetNode, curStartOffset);
           currentSliceRange.setEnd(targetNode, curEndOffset);
-          playedRanges.push(currentSliceRange);
+          playedHighlight.add(currentSliceRange);
+        } else {
+          playedHighlight.delete(currentSliceRange);
         }
 
-        if (playedRanges.length > 0) {
-          win.CSS.highlights.set('morse-played', new win.Highlight(...playedRanges));
+        if (playedHighlight.size > 0) {
+          if (win.CSS.highlights.get('morse-played') !== playedHighlight) {
+            win.CSS.highlights.set('morse-played', playedHighlight);
+          }
         } else {
           win.CSS.highlights.delete('morse-played');
         }
         
         const char = targetNode.nodeValue[targetOffset];
         if (char && char !== '\n' && char !== '\r') {
-          win.CSS.highlights.set('morse-active', new win.Highlight(targetRange));
+          if (!activeHighlight.has(targetRange) || activeHighlight.size !== 1) {
+            activeHighlight.clear();
+            activeHighlight.add(targetRange);
+          }
+          if (win.CSS.highlights.get('morse-active') !== activeHighlight) {
+            win.CSS.highlights.set('morse-active', activeHighlight);
+          }
         } else {
+          activeHighlight.clear();
           win.CSS.highlights.delete('morse-active');
         }
       } catch {}
@@ -258,7 +305,7 @@ export default function useHighlighter(onScrollRequest) {
         onScrollRequest(rect);
       }
     }
-  }, [onScrollRequest]);
+  }, [onScrollRequest, ensureHighlights]);
 
   /**
    * 排版切换或 DOM 重构时，在全新 DOM 节点树上 100% 还原已播浅蓝选区与深蓝活动字符
@@ -341,9 +388,16 @@ export default function useHighlighter(onScrollRequest) {
 
     const char = targetNode.nodeValue[targetOffset];
     const hasNativeHighlight = !!(win && win.CSS && win.CSS.highlights);
+    const highlights = hasNativeHighlight ? ensureHighlights(win) : null;
 
-    if (hasNativeHighlight) {
+    if (highlights) {
       try {
+        const { playedHighlight, activeHighlight } = highlights;
+        playedHighlight.clear();
+        for (let rIdx = 0; rIdx < completedRanges.length; rIdx++) {
+          playedHighlight.add(completedRanges[rIdx]);
+        }
+
         // 当前活动节点自身的已播放切片（从起始点到 targetOffset）
         const curStartOffset = (targetNodeIdx === startNodeIdx) ? startOffset : 0;
         const curEndOffset = targetOffset;
@@ -353,21 +407,22 @@ export default function useHighlighter(onScrollRequest) {
         }
         const currentSliceRange = currentSliceRangeRef.current;
 
-        const playedRanges = [...completedRanges];
         if (curEndOffset > curStartOffset) {
           currentSliceRange.setStart(targetNode, curStartOffset);
           currentSliceRange.setEnd(targetNode, curEndOffset);
-          playedRanges.push(currentSliceRange);
+          playedHighlight.add(currentSliceRange);
         }
 
-        if (playedRanges.length > 0) {
-          win.CSS.highlights.set('morse-played', new win.Highlight(...playedRanges));
+        if (playedHighlight.size > 0) {
+          win.CSS.highlights.set('morse-played', playedHighlight);
         } else {
           win.CSS.highlights.delete('morse-played');
         }
 
+        activeHighlight.clear();
         if (char && char !== '\n' && char !== '\r') {
-          win.CSS.highlights.set('morse-active', new win.Highlight(targetRange));
+          activeHighlight.add(targetRange);
+          win.CSS.highlights.set('morse-active', activeHighlight);
         } else {
           win.CSS.highlights.delete('morse-active');
         }
@@ -408,7 +463,7 @@ export default function useHighlighter(onScrollRequest) {
       const rect = targetRange.getBoundingClientRect();
       onScrollRequest(rect);
     }
-  }, [resetHighlightState, onScrollRequest]);
+  }, [resetHighlightState, onScrollRequest, ensureHighlights]);
 
   return {
     textRootRef,

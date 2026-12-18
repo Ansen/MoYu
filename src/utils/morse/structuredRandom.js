@@ -573,17 +573,54 @@ function wouldCreateMonotoneDurationRun(groupMetas, candidateMeta) {
     return (a < b && b < c) || (a > b && b > c)
 }
 
-function maxRepeatedCount(chars, candidate) {
-    const counts = new Map()
-    for (const char of [...chars, candidate]) {
-        counts.set(char, (counts.get(char) || 0) + 1)
-    }
+function isDigitChar(ch) {
+    if (!ch) return false
+    const code = ch.charCodeAt(0)
+    return code >= 48 && code <= 57
+}
 
-    let maxCount = 0
-    for (const count of counts.values()) {
-        maxCount = Math.max(maxCount, count)
+function isLetterChar(ch) {
+    if (!ch) return false
+    const code = ch.charCodeAt(0)
+    return (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
+}
+
+function recentTailIncludes(arr, tailLen, value) {
+    const start = Math.max(0, arr.length - tailLen)
+    for (let i = arr.length - 1; i >= start; i--) {
+        if (arr[i] === value) return true
     }
-    return maxCount
+    return false
+}
+
+function equalsGroupWithCandidate(previousGroup, groupChars, candidate) {
+    if (!previousGroup) return false
+    const len = groupChars.length
+    if (previousGroup.length !== len + 1) return false
+    if (previousGroup[len] !== candidate) return false
+    for (let i = 0; i < len; i++) {
+        if (previousGroup[i] !== groupChars[i]) return false
+    }
+    return true
+}
+
+function maxRepeatedCount(chars, candidate) {
+    // groupChars 通常仅 0..4 个字符，纯索引循环可避免临时 Map 与数组展开分配
+    let maxCount = 1
+    let candidateCount = 1
+    const len = chars.length
+    for (let i = 0; i < len; i++) {
+        const ch = chars[i]
+        if (ch === candidate) {
+            candidateCount++
+        }
+        let c = 1
+        for (let j = i + 1; j < len; j++) {
+            if (chars[j] === ch) c++
+        }
+        if (c > maxCount) maxCount = c
+    }
+    return candidateCount > maxCount ? candidateCount : maxCount
 }
 
 function hasAdjacentDuplicate(chars) {
@@ -764,27 +801,32 @@ function normalizeGroupOrder(group, previousGroup, profile, random = Math.random
 function scoreSharedCandidate({
     profile,
     candidate,
+    candidateMeta,
     counts,
     remainingTotal,
     groupChars,
+    groupMetas,
+    previousMeta,
     previousGroup,
+    prefixLength,
     position,
     charsPerGroup,
 }) {
-    const candidateMeta = getMorseMetadata(candidate)
-    const previousChar = groupChars[groupChars.length - 1] || ''
-    const previousMeta = previousChar ? getMorseMetadata(previousChar) : null
-    const groupMetas = groupChars.map(char => getMorseMetadata(char))
+    const resolvedCandidateMeta = candidateMeta || getMorseMetadata(candidate)
+    const resolvedPreviousMeta = previousMeta !== undefined
+        ? previousMeta
+        : (groupChars.length > 0 ? getMorseMetadata(groupChars[groupChars.length - 1]) : null)
+    const resolvedGroupMetas = groupMetas || groupChars.map(char => getMorseMetadata(char))
     const repeatedCount = countOccurrences(groupChars, candidate)
-    const prefixLength = commonPrefixLength(groupChars, previousGroup)
+    const resolvedPrefixLen = prefixLength !== undefined ? prefixLength : commonPrefixLength(groupChars, previousGroup)
     const exactPrefixMatch = Boolean(previousGroup)
-        && prefixLength === position
+        && resolvedPrefixLen === position
         && previousGroup[position] === candidate
 
     let score = ((counts.get(candidate) || 0) / Math.max(1, remainingTotal)) * 6
 
-    if (previousMeta) {
-        const durationDelta = Math.abs(candidateMeta.durationUnits - previousMeta.durationUnits)
+    if (resolvedPreviousMeta) {
+        const durationDelta = Math.abs(resolvedCandidateMeta.durationUnits - resolvedPreviousMeta.durationUnits)
         score += Math.min(durationDelta, 10) * 0.08
     }
 
@@ -801,26 +843,26 @@ function scoreSharedCandidate({
 
     return {
         score,
-        candidateMeta,
-        groupMetas,
-        previousMeta,
+        candidateMeta: resolvedCandidateMeta,
+        groupMetas: resolvedGroupMetas,
+        previousMeta: resolvedPreviousMeta,
     }
 }
 
-function scoreNumberCandidate(context) {
+function scoreNumberCandidate(context, shared) {
     const {
         profile,
         candidate,
-        candidateMeta,
         groupChars,
-        groupMetas,
-        previousMeta,
         position,
         charsPerGroup,
         previousGroup,
+        groupDotTotal,
+        groupDurationTotal,
     } = context
+    const { candidateMeta, groupMetas, previousMeta } = shared
 
-    let score = context.score
+    let score = shared.score
 
     if (previousMeta) {
         const dotDelta = Math.abs(candidateMeta.dotCount - previousMeta.dotCount)
@@ -834,31 +876,62 @@ function scoreNumberCandidate(context) {
         if (dotDelta === 0) score -= 0.7
     }
 
-    if (groupMetas.some(meta => meta.dotCount === candidateMeta.dotCount)) score -= 0.45
+    let hasSameDot = false
+    let hasSameDuration = false
+    let hasSameStart = false
+    for (let i = 0; i < groupMetas.length; i++) {
+        const meta = groupMetas[i]
+        if (meta.dotCount === candidateMeta.dotCount) hasSameDot = true
+        if (meta.durationUnits === candidateMeta.durationUnits) hasSameDuration = true
+        if (meta.startsWith === candidateMeta.startsWith) hasSameStart = true
+    }
+
+    if (hasSameDot) score -= 0.45
     else score += 0.45
 
-    if (groupMetas.some(meta => meta.durationUnits === candidateMeta.durationUnits)) score -= 0.25
-
-    if (groupMetas.some(meta => meta.startsWith === candidateMeta.startsWith)) score -= 0.08
+    if (hasSameDuration) score -= 0.25
+    if (hasSameStart) score -= 0.08
 
     if (wouldCreateSimpleSequence(groupChars, candidate)) score -= 1.4
     if (wouldCreateMonotoneDurationRun(groupMetas, candidateMeta)) score -= 0.85
 
-    const dotTotal = groupMetas.reduce((sum, meta) => sum + meta.dotCount, 0) + candidateMeta.dotCount
+    const baseDotTotal = groupDotTotal !== undefined
+        ? groupDotTotal
+        : groupMetas.reduce((sum, meta) => sum + meta.dotCount, 0)
+    const dotTotal = baseDotTotal + candidateMeta.dotCount
     const expectedDotTotal = profile.targetDotCountPerGroup * ((position + 1) / charsPerGroup)
     score -= Math.abs(dotTotal - expectedDotTotal) * 0.08
 
     if (position === charsPerGroup - 1) {
-        const finalMetas = [...groupMetas, candidateMeta]
-        const totalDuration = finalMetas.reduce((sum, meta) => sum + meta.durationUnits, 0)
-        const distinctStarts = new Set(finalMetas.map(meta => meta.startsWith)).size
-        const distinctDots = new Set(finalMetas.map(meta => meta.dotCount)).size
+        const baseDuration = groupDurationTotal !== undefined
+            ? groupDurationTotal
+            : groupMetas.reduce((sum, meta) => sum + meta.durationUnits, 0)
+        const totalDuration = baseDuration + candidateMeta.durationUnits
+
+        let distinctStarts = 1
+        let distinctDots = 1
+        const firstStart = candidateMeta.startsWith
+        const firstDot = candidateMeta.dotCount
+        let seenStartOther = false
+        let dotMask = 1 << firstDot
+        for (let i = 0; i < groupMetas.length; i++) {
+            const m = groupMetas[i]
+            if (!seenStartOther && m.startsWith !== firstStart) {
+                seenStartOther = true
+                distinctStarts++
+            }
+            const bit = 1 << m.dotCount
+            if ((dotMask & bit) === 0) {
+                dotMask |= bit
+                distinctDots++
+            }
+        }
 
         score -= Math.abs(totalDuration - profile.targetDurationPerGroup) * 0.05
         if (distinctStarts === 1) score -= 0.9
         if (distinctDots <= 2) score -= 0.7
 
-        if (previousGroup && previousGroup === [...groupChars, candidate].join('')) {
+        if (equalsGroupWithCandidate(previousGroup, groupChars, candidate)) {
             score -= 100
         }
     }
@@ -866,20 +939,19 @@ function scoreNumberCandidate(context) {
     return score
 }
 
-function scoreLetterCandidate(context) {
+function scoreLetterCandidate(context, shared) {
     const {
         profile,
         candidate,
-        candidateMeta,
         groupChars,
-        groupMetas,
-        previousMeta,
         position,
         charsPerGroup,
         previousGroup,
+        groupDurationTotal,
     } = context
+    const { candidateMeta, groupMetas, previousMeta } = shared
 
-    let score = context.score
+    let score = shared.score
 
     if (previousMeta) {
         if (candidate === groupChars[groupChars.length - 1]) score -= 0.35
@@ -897,12 +969,14 @@ function scoreLetterCandidate(context) {
     else if (nextMaxRepeat === 2) score -= 0.05
 
     if (position === charsPerGroup - 1) {
-        const finalMetas = [...groupMetas, candidateMeta]
-        const totalDuration = finalMetas.reduce((sum, meta) => sum + meta.durationUnits, 0)
+        const baseDuration = groupDurationTotal !== undefined
+            ? groupDurationTotal
+            : groupMetas.reduce((sum, meta) => sum + meta.durationUnits, 0)
+        const totalDuration = baseDuration + candidateMeta.durationUnits
         const durationPenalty = Math.abs(totalDuration - profile.targetDurationPerGroup) * 0.03
 
         score -= durationPenalty
-        if (previousGroup && previousGroup === [...groupChars, candidate].join('')) {
+        if (equalsGroupWithCandidate(previousGroup, groupChars, candidate)) {
             score -= 100
         }
     }
@@ -910,51 +984,54 @@ function scoreLetterCandidate(context) {
     return score
 }
 
-function scoreMixedCandidate(context) {
+function scoreMixedCandidate(context, shared) {
     const {
         profile,
         candidate,
-        candidateMeta,
         groupChars,
-        groupMetas,
-        previousMeta,
         position,
         charsPerGroup,
         previousGroup,
+        hasDigitInGroup,
         recentDigits = [],
         recentStartLetters = [],
         recentEndLetters = [],
         recentDigitPositions = [],
     } = context
+    const { candidateMeta, groupMetas, previousMeta } = shared
 
-    let score = context.score
+    let score = shared.score
+    const candidateIsDigit = isDigitChar(candidate)
 
     // 0. Boundary rule: 混合组首尾两端严格不出数字
-    if (charsPerGroup >= 3 && /[0-9]/.test(candidate)) {
+    if (charsPerGroup >= 3 && candidateIsDigit) {
         if (position === 0 || position === charsPerGroup - 1) {
             return -9999 // 首尾绝不出数字
         }
     }
 
     // 1. Cross-group digit anti-clustering (强力排斥近期组使用过的数字，促使0-9十个数字全域大范围轮换)
-    if (/[0-9]/.test(candidate)) {
-        if (recentDigits.slice(-1).includes(candidate)) {
+    if (candidateIsDigit) {
+        if (recentTailIncludes(recentDigits, 1, candidate)) {
             score -= 8.0 // 严禁上一组刚刚用过的相同数字
-        } else if (recentDigits.slice(-3).includes(candidate)) {
+        } else if (recentTailIncludes(recentDigits, 3, candidate)) {
             score -= 4.0 // 强力抑制近3组用过的数字
-        } else if (recentDigits.slice(-6).includes(candidate)) {
+        } else if (recentTailIncludes(recentDigits, 6, candidate)) {
             score -= 1.8 // 适度抑制近6组用过的数字
         }
 
         // 槽位跳跃：如果上一组数字在第 k 位，本组强烈排斥在同一位放置数字，强制跳跃到其他槽位
-        if (recentDigitPositions.slice(-1).includes(position)) {
+        if (recentTailIncludes(recentDigitPositions, 1, position)) {
             score -= 4.0
-        } else if (recentDigitPositions.slice(-2).includes(position)) {
+        } else if (recentTailIncludes(recentDigitPositions, 2, position)) {
             score -= 2.0
         }
 
         // 内部槽位（1, 2, 3）等概率均分补偿（使数字在第1位、第2位、第3位的出现频次严格呈 1:1:1 完美均等）
-        if (charsPerGroup >= 3 && !groupChars.some(c => /[0-9]/.test(c))) {
+        const groupHasDigit = hasDigitInGroup !== undefined
+            ? hasDigitInGroup
+            : groupChars.some(isDigitChar)
+        if (charsPerGroup >= 3 && !groupHasDigit) {
             if (position === 1) {
                 score += 0.85
             } else if (position === 2) {
@@ -964,10 +1041,10 @@ function scoreMixedCandidate(context) {
     }
 
     // 2. Cross-group letter anti-clustering (首尾字母防聚集)
-    if (position === 0 && recentStartLetters.slice(-2).includes(candidate)) {
+    if (position === 0 && recentTailIncludes(recentStartLetters, 2, candidate)) {
         score -= 3.5
     }
-    if (position === charsPerGroup - 1 && recentEndLetters.slice(-2).includes(candidate)) {
+    if (position === charsPerGroup - 1 && recentTailIncludes(recentEndLetters, 2, candidate)) {
         score -= 3.5
     }
 
@@ -977,7 +1054,7 @@ function scoreMixedCandidate(context) {
         if (candidate === prevChar) {
             score -= 4.5 // 强烈惩罚相邻组同一列出现完全相同的字符
         }
-        if (/[0-9]/.test(candidate) && /[0-9]/.test(prevChar)) {
+        if (candidateIsDigit && isDigitChar(prevChar)) {
             score -= 3.0 // 强烈惩罚连续在同一列出现数字
         }
     }
@@ -1000,11 +1077,16 @@ function scoreMixedCandidate(context) {
         if (candidate === groupChars[groupChars.length - 1]) score -= 2.0
     }
 
-    if (groupMetas.some(meta => meta.dotCount === candidateMeta.dotCount)) score -= 0.1
+    for (let i = 0; i < groupMetas.length; i++) {
+        if (groupMetas[i].dotCount === candidateMeta.dotCount) {
+            score -= 0.1
+            break
+        }
+    }
     if (wouldCreateMonotoneDurationRun(groupMetas, candidateMeta)) score -= 0.3
 
     if (position === charsPerGroup - 1) {
-        if (previousGroup && previousGroup === [...groupChars, candidate].join('')) {
+        if (equalsGroupWithCandidate(previousGroup, groupChars, candidate)) {
             score -= 100
         }
     }
@@ -1014,42 +1096,63 @@ function scoreMixedCandidate(context) {
 
 function scoreCandidate(context) {
     const shared = scoreSharedCandidate(context)
+    if (context.scorerKind === 'number') {
+        return scoreNumberCandidate(context, shared)
+    }
+    if (context.scorerKind === 'mixed') {
+        return scoreMixedCandidate(context, shared)
+    }
+    if (context.scorerKind === 'letter') {
+        return scoreLetterCandidate(context, shared)
+    }
     if (context.profile === STRUCTURED_RANDOM_PROFILES[GENERATOR_MODE.NUMBERS]) {
-        return scoreNumberCandidate({ ...context, ...shared })
+        return scoreNumberCandidate(context, shared)
     }
-    const hasDigits = context.profile?.pool?.some(c => /[0-9]/.test(c))
-    const hasLetters = context.profile?.pool?.some(c => /[a-z]/i.test(c))
+    const hasDigits = context.profile?.pool?.some(isDigitChar)
+    const hasLetters = context.profile?.pool?.some(isLetterChar)
     if (context.profile === STRUCTURED_RANDOM_PROFILES[GENERATOR_MODE.MIXED] || (hasDigits && hasLetters)) {
-        return scoreMixedCandidate({ ...context, ...shared })
+        return scoreMixedCandidate(context, shared)
     }
-    return scoreLetterCandidate({ ...context, ...shared })
+    return scoreLetterCandidate(context, shared)
 }
 
 function pickCandidate(scoredCandidates, temperature, random = Math.random) {
-    if (scoredCandidates.length === 1) {
+    const len = scoredCandidates.length
+    if (len === 1) {
         return scoredCandidates[0].char
     }
 
-    const maxScore = scoredCandidates.reduce((max, item) => Math.max(max, item.score), -Infinity)
-    const weighted = scoredCandidates.map(item => ({
-        ...item,
-        weight: Math.exp((item.score - maxScore) / temperature),
-    }))
-    const totalWeight = weighted.reduce((sum, item) => sum + item.weight, 0)
+    let maxScore = -Infinity
+    for (let i = 0; i < len; i++) {
+        const s = scoredCandidates[i].score
+        if (s > maxScore) maxScore = s
+    }
+
+    const weights = new Array(len)
+    let totalWeight = 0
+    for (let i = 0; i < len; i++) {
+        const w = Math.exp((scoredCandidates[i].score - maxScore) / temperature)
+        weights[i] = w
+        totalWeight += w
+    }
 
     if (totalWeight <= 0 || !Number.isFinite(totalWeight)) {
-        return weighted.sort((a, b) => b.score - a.score)[0].char
+        let bestIdx = 0
+        for (let i = 1; i < len; i++) {
+            if (scoredCandidates[i].score > scoredCandidates[bestIdx].score) bestIdx = i
+        }
+        return scoredCandidates[bestIdx].char
     }
 
     let threshold = random() * totalWeight
-    for (const item of weighted) {
-        threshold -= item.weight
+    for (let i = 0; i < len; i++) {
+        threshold -= weights[i]
         if (threshold <= 0) {
-            return item.char
+            return scoredCandidates[i].char
         }
     }
 
-    return weighted[weighted.length - 1].char
+    return scoredCandidates[len - 1].char
 }
 
 function buildGroup({
@@ -1067,9 +1170,17 @@ function buildGroup({
     recentDigitPositions = [],
 }) {
     const groupChars = []
-    const hasDigits = profile.pool.some(c => /[0-9]/.test(c))
-    const hasLetters = profile.pool.some(c => /[a-z]/i.test(c))
+    const hasDigits = profile.pool.some(isDigitChar)
+    const hasLetters = profile.pool.some(isLetterChar)
     const isMixed = hasDigits && hasLetters
+    const scorerKind = profile === STRUCTURED_RANDOM_PROFILES[GENERATOR_MODE.NUMBERS]
+        ? 'number'
+        : (profile === STRUCTURED_RANDOM_PROFILES[GENERATOR_MODE.MIXED] || isMixed ? 'mixed' : 'letter')
+    const metaCache = new Map()
+    for (let i = 0; i < profile.pool.length; i++) {
+        const ch = profile.pool[i]
+        metaCache.set(ch, getMorseMetadata(ch))
+    }
 
     // 为混合组分配目标数字槽位
     let targetDigitSlots = null
@@ -1110,9 +1221,13 @@ function buildGroup({
         }
     }
 
+    const groupMetas = []
+    let groupDotTotal = 0
+    let groupDurationTotal = 0
+    let currentDigitCount = 0
+
     for (let position = 0; position < charsPerGroup; position++) {
         const previousChar = groupChars[groupChars.length - 1] || ''
-        const currentDigitCount = groupChars.filter(ch => /[0-9]/.test(ch)).length
         const candidates = filterFeasibleCandidates(
             listCandidates(counts, previousChar, profile.allowAdjacentDuplicate, currentDigitCount, maxDigitsPerGroup, isMixed, position, charsPerGroup, minDigitsPerGroup, targetDigitSlots),
             counts,
@@ -1126,26 +1241,46 @@ function buildGroup({
         if (candidates.length === 0) break
 
         const remainingTotal = sumRemaining(counts)
-        const scoredCandidates = candidates.map(candidate => ({
-            char: candidate,
-            score: scoreCandidate({
-                profile,
-                candidate,
-                counts,
-                remainingTotal,
-                groupChars,
-                previousGroup,
-                position,
-                charsPerGroup,
-                recentDigits,
-                recentStartLetters,
-                recentEndLetters,
-                recentDigitPositions,
-            }),
-        }))
+        const previousMeta = groupMetas.length > 0 ? groupMetas[groupMetas.length - 1] : null
+        const prefixLength = commonPrefixLength(groupChars, previousGroup)
+        const hasDigitInGroup = currentDigitCount > 0
+        const scoredCandidates = new Array(candidates.length)
+        for (let i = 0; i < candidates.length; i++) {
+            const candidate = candidates[i]
+            scoredCandidates[i] = {
+                char: candidate,
+                score: scoreCandidate({
+                    profile,
+                    scorerKind,
+                    candidate,
+                    candidateMeta: metaCache.get(candidate) || getMorseMetadata(candidate),
+                    counts,
+                    remainingTotal,
+                    groupChars,
+                    groupMetas,
+                    previousMeta,
+                    previousGroup,
+                    prefixLength,
+                    groupDotTotal,
+                    groupDurationTotal,
+                    hasDigitInGroup,
+                    position,
+                    charsPerGroup,
+                    recentDigits,
+                    recentStartLetters,
+                    recentEndLetters,
+                    recentDigitPositions,
+                }),
+            }
+        }
 
         const picked = pickCandidate(scoredCandidates, profile.temperature, random)
+        const pickedMeta = metaCache.get(picked) || getMorseMetadata(picked)
         groupChars.push(picked)
+        groupMetas.push(pickedMeta)
+        groupDotTotal += pickedMeta.dotCount
+        groupDurationTotal += pickedMeta.durationUnits
+        if (isDigitChar(picked)) currentDigitCount++
         counts.set(picked, Math.max(0, (counts.get(picked) || 0) - 1))
     }
 

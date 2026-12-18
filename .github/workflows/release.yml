@@ -35,23 +35,30 @@ jobs:
       - name: Generate Release Notes
         id: release_notes
         shell: bash
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
         run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z._-]+)?$ ]]; then
+            echo "Invalid release tag format: $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+
           BODY=$(git log -1 --pretty=format:"%b")
           CLEAN_BODY=$(echo "$BODY" | tr -d '[:space:]')
 
           if [ -n "$CLEAN_BODY" ]; then
             NOTES="$BODY"
           else
-            PREV_TAG=$(git describe --tags --abbrev=0 ${{ github.ref_name }}^ 2>/dev/null || true)
+            PREV_TAG=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
             if [ -n "$PREV_TAG" ]; then
-              NOTES=$(git log ${PREV_TAG}..${{ github.ref_name }} --pretty=format:"- %s" --no-merges)
+              NOTES=$(git log "${PREV_TAG}..${GITHUB_REF_NAME}" --pretty=format:"- %s" --no-merges)
             else
               NOTES=$(git log -1 --pretty=format:"%s")
             fi
           fi
 
           if [ -z "$NOTES" ]; then
-            NOTES="Release ${{ github.ref_name }}"
+            NOTES="Release ${GITHUB_REF_NAME}"
           fi
 
           echo "notes<<__MOYU_CHANGELOG_EOF__" >> $GITHUB_OUTPUT
@@ -124,8 +131,13 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
           ARTIFACT_PATHS: ${{ steps.tauri_build.outputs.artifactPaths }}
         run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z._-]+)?$ ]]; then
+            echo "Invalid release tag format: $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
           echo "$ARTIFACT_PATHS" | jq -r '.[]' | while read -r raw_filepath; do
             filepath=$(echo "$raw_filepath" | tr -d '\r')
             if [ -d "$filepath" ] || [ ! -f "$filepath" ]; then
@@ -133,7 +145,7 @@ jobs:
             fi
             filename=$(basename "$filepath")
             sha256sum "$filepath" | awk '{print $1 "  " "'"$filename"'"}' > "$filename.sha256"
-            gh release upload ${{ github.ref_name }} "$filename.sha256" --clobber
+            gh release upload "$GITHUB_REF_NAME" "$filename.sha256" --clobber
           done
 
 

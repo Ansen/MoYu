@@ -485,26 +485,60 @@ export function analyzeSession(arg1, arg2 = [], arg3 = 0) {
   let matchedCount = 0;
   const matchedTargetIndices = new Set();
   const timeToleranceMs = Math.max(300, unitMs * 3.5); // 允许合理的人机按键延迟
+  const EPS = 1e-9;
+
+  // 检测 baselineTargets 是否按 start 单调非减有序；若无序则构造排序索引，确保 O(U * (log T + W))
+  let isTargetsSorted = true;
+  for (let k = 1; k < baselineTargets.length; k++) {
+    if (baselineTargets[k].start < baselineTargets[k - 1].start) {
+      isTargetsSorted = false;
+      break;
+    }
+  }
+  const sortedOrder = isTargetsSorted
+    ? null
+    : Array.from({ length: baselineTargets.length }, (_, idx) => idx).sort((a, b) => {
+        const diff = baselineTargets[a].start - baselineTargets[b].start;
+        return diff !== 0 ? diff : a - b;
+      });
+  const targetCount = baselineTargets.length;
+
+  const lowerBound = (minStart) => {
+    let lo = 0;
+    let hi = targetCount;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      const start = isTargetsSorted ? baselineTargets[mid].start : baselineTargets[sortedOrder[mid]].start;
+      if (start < minStart) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
 
   for (let i = 0; i < userPulses.length; i++) {
     const up = userPulses[i];
     // 简简单单通过按下时间判定是点还是划：小于 2 个单元为点，大于等于为划
     const userSymbol = up.duration < dotDashThreshold ? 'DOT' : 'DASH';
 
-    // 在时间窗口内寻找最近且符号一致的目标脉冲
+    // 在时间窗口 [up.start - timeToleranceMs, up.start + timeToleranceMs] 内二分定位并寻找最近且符号一致的目标脉冲
     let bestMatchIdx = -1;
     let minTimeDiff = Infinity;
+    const minStart = up.start - timeToleranceMs - EPS;
+    const maxStart = up.start + timeToleranceMs + EPS;
 
-    for (let j = 0; j < baselineTargets.length; j++) {
-      if (matchedTargetIndices.has(j)) continue;
+    for (let pos = lowerBound(minStart); pos < targetCount; pos++) {
+      const j = isTargetsSorted ? pos : sortedOrder[pos];
       const tp = baselineTargets[j];
+      if (tp.start > maxStart) break;
+      if (matchedTargetIndices.has(j)) continue;
       const diff = Math.abs(up.start - tp.start);
-      if (diff <= timeToleranceMs && diff < minTimeDiff) {
-        // 客观比对：用户按出的符号类型与目标符号完全一致
-        if (tp.type === userSymbol) {
-          minTimeDiff = diff;
-          bestMatchIdx = j;
-        }
+      if (
+        diff <= timeToleranceMs &&
+        tp.type === userSymbol &&
+        (diff < minTimeDiff || (diff === minTimeDiff && (bestMatchIdx === -1 || j < bestMatchIdx)))
+      ) {
+        minTimeDiff = diff;
+        bestMatchIdx = j;
       }
     }
 

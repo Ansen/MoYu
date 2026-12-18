@@ -26,11 +26,11 @@
         "backgroundThrottling": "disabled",
         "decorations": false,
         "transparent": false,
-        "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required --disk-cache-size=33554432 --disable-component-update --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,msSpeechRecognitionServiceUseCetoService"
+        "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required --disk-cache-size=33554432 --disable-component-update --disable-features=msWebOOUI,msPdfOOUI,msSpeechRecognitionServiceUseCetoService"
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self' ipc: http://ipc.localhost https://ipc.localhost; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' blob: data:; img-src 'self' asset: http://asset.localhost https://asset.localhost blob: data:; font-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost blob: data:; frame-src 'self' blob: data:; worker-src 'self' blob:"
     }
   },
   "bundle": {

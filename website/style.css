@@ -1195,4 +1195,40 @@ body::before {
   .nav-menu {
     display: none;
   }
+  .mobile-nav-toggle {
+    display: inline-flex;
+  }
+}
+
+.mobile-nav-toggle {
+  display: none;
+}
+
+.mobile-nav-panel {
+  display: none;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem 1.25rem 1rem;
+  border-top: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.2));
+  background: var(--bg-header, var(--bg-primary));
+}
+
+.mobile-nav-panel.open {
+  display: flex;
+}
+
+.mobile-nav-link {
+  display: block;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.5rem;
+  color: var(--text-primary);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.mobile-nav-link:hover,
+.mobile-nav-link:focus-visible {
+  background: var(--bg-secondary, rgba(148, 163, 184, 0.12));
+  outline: 2px solid var(--accent-primary, #6366f1);
+  outline-offset: -2px;
 }

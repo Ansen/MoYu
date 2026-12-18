@@ -27,18 +27,7 @@ if (typeof window !== 'undefined') {
     if (hasMod && keyLower === 'f') {
       e.preventDefault();
     }
-    // 禁用缩放 Ctrl/Cmd + '+' / '-'
-    if (hasMod && (e.key === '=' || e.key === '-' || e.key === '+')) {
-      e.preventDefault();
-    }
   });
-
-  // 3. 禁用触控板/鼠标滚轮缩放
-  document.addEventListener('wheel', e => {
-    if (e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-    }
-  }, { passive: false });
 }
 
 createRoot(document.getElementById('root')).render(
