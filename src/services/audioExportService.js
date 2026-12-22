@@ -66,15 +66,34 @@ function formatLrcLine(ms, text) {
   return `[${mm}:${ss}.${cs}]${text}`;
 }
 
-async function writeCompanionLrcFile(audioFilePath, normalizedQueue, title) {
+async function writeCompanionLrcFile(
+  audioFilePath,
+  normalizedQueue,
+  title,
+  authorizedSourcePath = null
+) {
   try {
     const lrcContent = generateMorseLrc(normalizedQueue, title);
     const lrcPath = String(audioFilePath).replace(/\.(wav|mp3)$/i, '') + '.lrc';
+    const payload = { path: lrcPath, content: lrcContent };
+    if (authorizedSourcePath) {
+      payload.authorizedSourcePath = authorizedSourcePath;
+    }
     try {
-      await invoke('save_companion_text', { path: lrcPath, content: lrcContent });
-    } catch {
-      const lrcBytes = new TextEncoder().encode(lrcContent);
-      await writeFile(lrcPath, lrcBytes);
+      await invoke('save_companion_text', payload);
+    } catch (invokeErr) {
+      try {
+        const lrcBytes = new TextEncoder().encode(lrcContent);
+        await writeFile(lrcPath, lrcBytes);
+      } catch (fallbackErr) {
+        console.warn(
+          'Failed to export accompanying .lrc file:',
+          invokeErr,
+          '(fallback failed:',
+          fallbackErr,
+          ')'
+        );
+      }
     }
   } catch (lrcErr) {
     console.warn('Failed to export accompanying .lrc file:', lrcErr);
@@ -93,7 +112,8 @@ export async function exportMorseAudio({
   title = 'Telegram',
   includeLrc = true,
   onProgress = null,
-  targetFilePath = null
+  targetFilePath = null,
+  authorizedSourcePath = null
 }) {
   const {
     normalizedQueue,
@@ -134,16 +154,20 @@ export async function exportMorseAudio({
   onProgress?.({ percent: 40, text: '正在原生流式合成 16-bit PCM WAV 音频...' });
 
   // 桌面端使用 Rust 流式写盘，恒定内存且支持伴随文件写入
-  await invoke('export_morse_wav', {
+  const wavPayload = {
     path: filePath,
     pulses,
     freq: safeFreq,
     sampleRate,
     totalDurationMs: totalDurationSec * 1000
-  });
+  };
+  if (authorizedSourcePath) {
+    wavPayload.authorizedSourcePath = authorizedSourcePath;
+  }
+  await invoke('export_morse_wav', wavPayload);
 
   if (includeLrc) {
-    await writeCompanionLrcFile(filePath, normalizedQueue, title);
+    await writeCompanionLrcFile(filePath, normalizedQueue, title, authorizedSourcePath);
   }
 
   onProgress?.({ percent: 100, text: '导出完成！' });
@@ -164,7 +188,8 @@ export async function exportMorseMp3File({
   includeLrc = true,
   bitrateKbps = 96,
   onProgress = null,
-  targetFilePath
+  targetFilePath,
+  authorizedSourcePath = null
 }) {
   if (!targetFilePath) {
     throw new Error('targetFilePath is required for MP3 export');
@@ -197,19 +222,23 @@ export async function exportMorseMp3File({
 
   onProgress?.({ percent: 40, text: `正在编码 MP3: ${title}` });
 
-  const mp3Promise = invoke('export_morse_mp3', {
+  const mp3Payload = {
     path: filePath,
     pulses,
     freq: safeFreq,
     sampleRate,
     totalDurationMs: totalDurationSec * 1000,
     bitrateKbps: Number(bitrateKbps) || 96
-  });
+  };
+  if (authorizedSourcePath) {
+    mp3Payload.authorizedSourcePath = authorizedSourcePath;
+  }
+  const mp3Promise = invoke('export_morse_mp3', mp3Payload);
 
   if (includeLrc) {
     await Promise.all([
       mp3Promise,
-      writeCompanionLrcFile(filePath, normalizedQueue, title)
+      writeCompanionLrcFile(filePath, normalizedQueue, title, authorizedSourcePath)
     ]);
   } else {
     await mp3Promise;

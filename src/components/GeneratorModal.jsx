@@ -444,7 +444,8 @@ export default function GeneratorModal({ isOpen, onClose, onGenerate }) {
                 progress: { ...prog, percent: getFormatPercent('epub', prog?.percent ?? 90) }
               }));
             },
-            targetFilePath: targetPaths.epub
+            targetFilePath: targetPaths.epub,
+            authorizedSourcePath: chosenPath
           });
         } else if (fmt === 'wav') {
           const fullPracticeText = pages
@@ -465,7 +466,8 @@ export default function GeneratorModal({ isOpen, onClose, onGenerate }) {
                 progress: { ...prog, percent: getFormatPercent('wav', prog?.percent ?? 70) }
               }));
             },
-            targetFilePath: targetPaths.wav
+            targetFilePath: targetPaths.wav,
+            authorizedSourcePath: chosenPath
           });
         }
 

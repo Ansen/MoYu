@@ -289,6 +289,7 @@ export async function runBatchMp3Export({
           slotIndex: i,
           fileIdx: origFileIdx,
           sourceName: txtSource.name,
+          sourcePath: txtSource.path,
           stem,
           text,
           outFilename,
@@ -324,7 +325,8 @@ export async function runBatchMp3Export({
                 title: job.stem,
                 includeLrc,
                 bitrateKbps,
-                targetFilePath: job.targetFilePath
+                targetFilePath: job.targetFilePath,
+                authorizedSourcePath: job.sourcePath
               });
 
               slots[job.slotIndex] = {
@@ -443,6 +445,7 @@ export async function runBatchMp3Export({
         exportJobs.push({
           slotIndex: chIdx,
           chapterLabel: chapter.label,
+          sourcePath: source.path,
           text: chapter.text,
           stem,
           outFilename,
@@ -480,7 +483,8 @@ export async function runBatchMp3Export({
                 title: job.stem,
                 includeLrc,
                 bitrateKbps,
-                targetFilePath: job.targetFilePath
+                targetFilePath: job.targetFilePath,
+                authorizedSourcePath: job.sourcePath
               });
 
               slots[job.slotIndex] = {
