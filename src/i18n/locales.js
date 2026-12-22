@@ -451,8 +451,8 @@ export const translations = {
     "reader.tooltip.fontSizeInc": "增大字号 (+1)",
     "reader.tooltip.speedDec": "减速 (-1 WPM)",
     "reader.tooltip.speedInc": "加速 (+1 WPM)",
-    "reader.tooltip.freqDec": "降调 (-20 Hz)",
-    "reader.tooltip.freqInc": "升调 (+20 Hz)",
+    "reader.tooltip.freqDec": "降调 (-10 Hz)",
+    "reader.tooltip.freqInc": "升调 (+10 Hz)",
   },
   "en": {
     "app.name": "MoYu",
@@ -906,7 +906,7 @@ export const translations = {
     "reader.tooltip.fontSizeInc": "Increase Font Size (+1)",
     "reader.tooltip.speedDec": "Decrease Speed (-1 WPM)",
     "reader.tooltip.speedInc": "Increase Speed (+1 WPM)",
-    "reader.tooltip.freqDec": "Lower Pitch (-20 Hz)",
-    "reader.tooltip.freqInc": "Raise Pitch (+20 Hz)",
+    "reader.tooltip.freqDec": "Lower Pitch (-10 Hz)",
+    "reader.tooltip.freqInc": "Raise Pitch (+10 Hz)",
   }
 };

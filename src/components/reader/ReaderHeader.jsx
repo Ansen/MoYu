@@ -203,10 +203,10 @@ export default function ReaderHeader({
               onChange={setMorseFreq}
               min={FREQUENCY.MIN}
               max={FREQUENCY.MAX}
-              step={20}
+              step={FREQUENCY.STEP}
               fallback={FREQUENCY.DEFAULT}
-              decTitle={t('reader.tooltip.freqDec', '降调 (-20 Hz)')}
-              incTitle={t('reader.tooltip.freqInc', '升调 (+20 Hz)')}
+              decTitle={t('reader.tooltip.freqDec', `降调 (-${FREQUENCY.STEP} Hz)`)}
+              incTitle={t('reader.tooltip.freqInc', `升调 (+${FREQUENCY.STEP} Hz)`)}
               inputClassName="w-9"
             />
             <span className="text-[12px] text-ink-base font-semibold select-none">Hz</span>
