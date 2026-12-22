@@ -1,3 +1,4 @@
+import { MORSE_AUDIO_CONFIG, clampFreq, clampWpm } from '../config/morseAudio.js';
 import { textToMorseTokens, normalizeMorseTokenGaps, getCharMorseCode } from './morseCode.js';
 
 function startsWithMarker(text, marker) {
@@ -23,14 +24,83 @@ function endsWithMarker(text, marker) {
 }
 
 /**
+ * 构建带前后缀标记的规范化 Morse token 队列（音频导出与跟发时间轴共享）
+ * @param {object} params
+ * @returns {{ bodyTokens: Array<object>, normalizedQueue: Array<object> }}
+ */
+export function buildMarkerAwareTokenQueue({
+  text = '',
+  numberMode = 'long',
+  enableMarkers = false,
+  prefixMarker = '',
+  suffixMarker = '',
+  startIndex = 0,
+  dedupeMarkers = false,
+  includeMarkerMeta = false
+} = {}) {
+  const safeText = text || '';
+  const bodyTokens = textToMorseTokens(safeText, numberMode);
+  const queue = [];
+
+  const trimmedPrefix = enableMarkers && prefixMarker ? String(prefixMarker).trim() : '';
+  const shouldAddPrefix = startIndex === 0
+    && Boolean(trimmedPrefix)
+    && (!dedupeMarkers || !startsWithMarker(safeText, trimmedPrefix));
+
+  if (shouldAddPrefix) {
+    const pTokens = textToMorseTokens(trimmedPrefix, numberMode);
+    for (const tok of pTokens) {
+      queue.push(includeMarkerMeta
+        ? { ...tok, tokenType: 'prefix', markerText: trimmedPrefix }
+        : { ...tok, type: 'prefix' });
+    }
+    if (pTokens.length > 0 || includeMarkerMeta) {
+      queue.push(includeMarkerMeta
+        ? { char: ' ', code: null, tokenType: 'prefix_gap' }
+        : { char: ' ', code: null });
+    }
+  }
+
+  for (const tok of bodyTokens) {
+    if (startIndex > 0 && tok.index < startIndex) continue;
+    queue.push(includeMarkerMeta
+      ? { ...tok, tokenType: 'body', rawIndex: tok.index }
+      : { ...tok, type: 'body' });
+  }
+
+  const trimmedSuffix = enableMarkers && suffixMarker ? String(suffixMarker).trim() : '';
+  const shouldAddSuffix = Boolean(trimmedSuffix)
+    && (!dedupeMarkers || !endsWithMarker(safeText, trimmedSuffix));
+
+  if (shouldAddSuffix) {
+    const sTokens = textToMorseTokens(trimmedSuffix, numberMode);
+    if (sTokens.length > 0 || includeMarkerMeta) {
+      queue.push(includeMarkerMeta
+        ? { char: ' ', code: null, tokenType: 'suffix_gap' }
+        : { char: ' ', code: null });
+      for (const tok of sTokens) {
+        queue.push(includeMarkerMeta
+          ? { ...tok, tokenType: 'suffix', markerText: trimmedSuffix }
+          : { ...tok, type: 'suffix' });
+      }
+    }
+  }
+
+  return {
+    bodyTokens,
+    normalizedQueue: normalizeMorseTokenGaps(queue)
+  };
+}
+
+/**
  * 构建离线音频导出时间轴与脉冲序列（WAV / MP3 / LRC 共享）
  * @param {object} params
  * @returns {{ normalizedQueue: Array<object>, pulses: Array<{ start_ms: number, duration_ms: number }>, safeWpm: number, safeFreq: number, sampleRate: number, totalDurationSec: number }}
  */
 export function buildMorseExportPlan({
   text = '',
-  wpm = 20,
-  freq = 400,
+  wpm = MORSE_AUDIO_CONFIG.WPM.DEFAULT,
+  freq = MORSE_AUDIO_CONFIG.FREQUENCY.DEFAULT,
   numberMode = 'long',
   enableMarkers = false,
   prefixMarker = '',
@@ -40,42 +110,20 @@ export function buildMorseExportPlan({
     throw new Error('No content to export');
   }
 
-  const bodyTokens = textToMorseTokens(text, numberMode);
-  if (bodyTokens.length === 0) {
+  const { bodyTokens, normalizedQueue } = buildMarkerAwareTokenQueue({
+    text,
+    numberMode,
+    enableMarkers,
+    prefixMarker,
+    suffixMarker,
+    dedupeMarkers: true,
+    includeMarkerMeta: false
+  });
+  if (bodyTokens.length === 0 || normalizedQueue.length === 0) {
     throw new Error('Parsed token queue is empty');
   }
 
-  const queue = [];
-  if (enableMarkers && prefixMarker && prefixMarker.trim() && !startsWithMarker(text, prefixMarker)) {
-    const pTokens = textToMorseTokens(prefixMarker.trim(), numberMode);
-    for (const tok of pTokens) {
-      queue.push({ ...tok, type: 'prefix' });
-    }
-    if (pTokens.length > 0) {
-      queue.push({ char: ' ', code: null });
-    }
-  }
-
-  for (const tok of bodyTokens) {
-    queue.push({ ...tok, type: 'body' });
-  }
-
-  if (enableMarkers && suffixMarker && suffixMarker.trim() && !endsWithMarker(text, suffixMarker)) {
-    const sTokens = textToMorseTokens(suffixMarker.trim(), numberMode);
-    if (sTokens.length > 0) {
-      queue.push({ char: ' ', code: null });
-      for (const tok of sTokens) {
-        queue.push({ ...tok, type: 'suffix' });
-      }
-    }
-  }
-
-  const normalizedQueue = normalizeMorseTokenGaps(queue);
-  if (normalizedQueue.length === 0) {
-    throw new Error('Parsed token queue is empty');
-  }
-
-  const safeWpm = Math.max(5, Math.min(60, Number(wpm) || 20));
+  const safeWpm = clampWpm(Number(wpm) || MORSE_AUDIO_CONFIG.WPM.DEFAULT);
   const dotMs = 1200 / safeWpm;
   let offsetMs = 0;
 
@@ -108,7 +156,7 @@ export function buildMorseExportPlan({
     item.timelineEndMs = offsetMs;
   }
 
-  const safeFreq = Math.max(100, Math.min(1500, Number(freq) || 400));
+  const safeFreq = clampFreq(Number(freq) || MORSE_AUDIO_CONFIG.FREQUENCY.DEFAULT);
   const totalDurationSec = (offsetMs / 1000) + 0.5;
   const sampleRate = totalDurationSec > 300 ? 22050 : 44100;
 

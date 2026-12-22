@@ -14,8 +14,8 @@ import { useTheme } from '../../theme';
  */
 export default function MorseTimelineCanvas({
   targetTimeline,
-  userEvents = [],
   userEventsRef = null,
+  subscribeKeyState = null,
   eventsResetVersion = 0,
   currentTime = 0,
   isPlaying = false,
@@ -31,8 +31,6 @@ export default function MorseTimelineCanvas({
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const canvasDimensionsRef = useRef({ width: 0, height: 0, dpr: 1 });
-  const userEventsPropRef = useRef(userEvents);
-  userEventsPropRef.current = userEvents;
   const userEventsRefPropRef = useRef(userEventsRef);
   userEventsRefPropRef.current = userEventsRef;
   const eventsResetVersionRef = useRef(eventsResetVersion);
@@ -46,8 +44,9 @@ export default function MorseTimelineCanvas({
     curDownTimestamp: 0
   });
 
-  const lastEvent = activeEventsSnapshot.length > 0 ? activeEventsSnapshot[activeEventsSnapshot.length - 1] : null;
-  const isPressing = !userEventsRef && lastEvent && (lastEvent.state || '').toUpperCase() === 'DOWN';
+  const drawRef = useRef(null);
+  const liveStateRef = useRef({ currentTime, isPlaying, isPaused });
+  liveStateRef.current = { currentTime, isPlaying, isPaused };
 
   // 监听容器尺寸调整 Canvas 物理像素（仅在实际缩放/窗口拉伸时执行，杜绝 60FPS 显存重建）
   useEffect(() => {
@@ -189,7 +188,7 @@ export default function MorseTimelineCanvas({
 
     // 6. 绘制下轨：用户打键脉冲 (User Transmit Track) — 增量解析缓存 + 二分可视剔除
     const bottomTrackY = Math.round(halfH + halfH / 2 - pulseH / 2);
-    const activeEvents = userEventsRefPropRef.current?.current ?? userEventsPropRef.current ?? [];
+    const activeEvents = userEventsRefPropRef.current?.current ?? [];
     const cache = userPulseCacheRef.current;
 
     if (
@@ -321,12 +320,6 @@ export default function MorseTimelineCanvas({
         animId = requestAnimationFrame(loop);
       };
       animId = requestAnimationFrame(loop);
-    } else if (isPressing) {
-      const loop = () => {
-        drawAtTime(currentTime);
-        animId = requestAnimationFrame(loop);
-      };
-      animId = requestAnimationFrame(loop);
     } else {
       drawAtTime(currentTime);
     }
@@ -334,7 +327,36 @@ export default function MorseTimelineCanvas({
     return () => {
       if (animId) cancelAnimationFrame(animId);
     };
-  }, [isPlaying, isPaused, isPressing, currentTime, eventsResetVersion, drawAtTime]);
+  }, [isPlaying, isPaused, currentTime, eventsResetVersion, drawAtTime]);
+
+  drawRef.current = drawAtTime;
+
+  // 非播放状态下按键期间才开启 RAF，让按下脉冲实时生长；抬起后重绘一帧并停止
+  useEffect(() => {
+    if (!subscribeKeyState) return undefined;
+    let animId = null;
+    const stop = () => {
+      if (animId !== null) cancelAnimationFrame(animId);
+      animId = null;
+    };
+    const loop = () => {
+      drawRef.current?.(liveStateRef.current.currentTime);
+      animId = requestAnimationFrame(loop);
+    };
+    const unsubscribe = subscribeKeyState(({ isKeyDown }) => {
+      stop();
+      const { isPlaying: playing, isPaused: paused, currentTime: time } = liveStateRef.current;
+      if (isKeyDown && !(playing && !paused)) {
+        animId = requestAnimationFrame(loop);
+      } else {
+        drawRef.current?.(time);
+      }
+    });
+    return () => {
+      stop();
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, [subscribeKeyState]);
 
   return (
     <div ref={containerRef} className="w-full relative overflow-hidden rounded-lg border border-line-default shadow-2xs bg-surface-chrome">

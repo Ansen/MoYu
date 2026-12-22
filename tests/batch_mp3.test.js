@@ -1,3 +1,4 @@
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   sanitizeFilenameSegment,
@@ -127,3 +128,5 @@ export function testBatchMp3NamingAndPlan() {
 
   console.log('✓ All Batch MP3 naming, range, and export plan tests passed!\n');
 }
+
+test('Batch MP3 naming and export plan', testBatchMp3NamingAndPlan);

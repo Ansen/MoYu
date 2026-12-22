@@ -1,591 +1,810 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
-import { X, Sparkles, CheckCircle2 } from 'lucide-react';
+import {
+  X,
+  Sparkles,
+  CheckCircle2,
+  Dices,
+  CaseSensitive,
+  Shuffle,
+  Radio,
+  Check,
+  Layers,
+  Play,
+  RefreshCw
+} from 'lucide-react';
 import { useI18n } from '../i18n';
-import { generateStructuredRandomContent } from '../utils/morse/structuredRandom';
-import ModeSelector from './generator/ModeSelector';
+import Modal from './common/Modal';
 import GroupLengthSelector from './generator/GroupLengthSelector';
-import GroupCountSelector from './generator/GroupCountSelector';
-import AdvancedOptions from './generator/AdvancedOptions';
-import ExportSettingsSection from './generator/ExportSettingsSection';
-import ExportProgressBanner from './generator/ExportProgressBanner';
-import ModalFooter from './generator/ModalFooter';
 import TelegramReadyView from './generator/TelegramReadyView';
+import { generateTelegramPages } from '../utils/morse/structuredRandom';
+import { MORSE_AUDIO_CONFIG, clampWpm, clampFreq } from '../config/morseAudio';
+import { sanitizeFilename } from '../utils/runtime';
+
+// 组长与组数统一边界（与 GroupLengthSelector 共用）
+const GROUP_LENGTH_MIN = 2;
+const GROUP_LENGTH_MAX = 10;
+const MAX_CUSTOM_GROUP_COUNT = 2000;
+
+const INITIAL_CONFIG = {
+  presetMode: 'mixed', // 'numbers' | 'letters' | 'mixed' | 'callsigns'
+  includeSymbols: false,
+  includeCallsignSuffix: false,
+  groupLength: 5,
+  isCustomLength: false,
+  customLengthInput: '5',
+  maxDigitsPerGroup: 1,
+  isCustomMaxDigits: false,
+  customMaxDigitsInput: '3',
+  groupCount: 100,
+  isCustomCount: false,
+  customCountInput: '200',
+  noAdjacentDup: true,
+  selectedDigitSlots: [], // 0-based
+  digitSlotsInput: '',
+  exportPages: 40
+};
+
+const INITIAL_EXPORT_STATE = {
+  selectedFormats: { pdf: true, epub: true, wav: false },
+  activeFormat: null, // null | 'generating' | 'pdf' | 'epub' | 'wav'
+  progressType: 'pdf', // 'pdf' | 'epub' | 'wav'
+  exported: { pdf: false, epub: false, wav: false },
+  progress: null // null | { current, total, percent, text }
+};
+
+const MODE_OPTIONS = [
+  { id: 'numbers', Icon: Dices, iconSize: 15 },
+  { id: 'letters', Icon: CaseSensitive, iconSize: 16 },
+  { id: 'mixed', Icon: Shuffle, iconSize: 14 },
+  { id: 'callsigns', Icon: Radio, iconSize: 14 }
+];
+
+const SAVE_DIALOG_FILTERS = {
+  pdf: { name: 'PDF Document', ext: 'pdf' },
+  epub: { name: 'EPUB eBook', ext: 'epub' },
+  wav: { name: 'WAV Audio', ext: 'wav' }
+};
+
+function buildPreviewRows(pageGroups = []) {
+  const first20 = pageGroups.slice(0, 20).map((g) => (Array.isArray(g) ? g.join('') : g));
+  const rows = [];
+  for (let i = 0; i < first20.length; i += 5) {
+    rows.push(first20.slice(i, i + 5));
+  }
+  return rows;
+}
+
+function readAudioExportPrefs() {
+  const rawSpeed = localStorage.getItem('pref_morse_speed');
+  const rawFreq = localStorage.getItem('pref_morse_freq');
+  return {
+    wpm: rawSpeed ? clampWpm(rawSpeed) : MORSE_AUDIO_CONFIG.WPM.DEFAULT,
+    freq: rawFreq ? clampFreq(rawFreq) : MORSE_AUDIO_CONFIG.FREQUENCY.DEFAULT,
+    numberMode: localStorage.getItem('pref_number_mode') || 'long'
+  };
+}
 
 export default function GeneratorModal({ isOpen, onClose, onGenerate }) {
-  const { t, lang } = useI18n();
-  const isEn = lang === 'en';
+  const { t, activeLang } = useI18n();
+  const isEn = activeLang === 'en';
 
-  // Primary Mode: 'numbers' | 'letters' | 'mixed' | 'callsigns'
-  const [presetMode, setPresetMode] = useState('mixed');
-  const [includeSymbols, setIncludeSymbols] = useState(false);
-  const [includeCallsignSuffix, setIncludeCallsignSuffix] = useState(false);
-  const [groupLength, setGroupLength] = useState(5);
-  const [isCustomLength, setIsCustomLength] = useState(false);
-  const [customLengthInput, setCustomLengthInput] = useState('5');
-  const [maxDigitsPerGroup, setMaxDigitsPerGroup] = useState(1);
-  const [isCustomMaxDigits, setIsCustomMaxDigits] = useState(false);
-  const [customMaxDigitsInput, setCustomMaxDigitsInput] = useState('3');
-  const [groupCount, setGroupCount] = useState(100);
-  const [isCustomCount, setIsCustomCount] = useState(false);
-  const [customCountInput, setCustomCountInput] = useState('200');
-  const [noAdjacentDup, setNoAdjacentDup] = useState(true);
-
-  // Mixed Mode Digit Slot Position (0-based array, empty means random default)
-  const [selectedDigitSlots, setSelectedDigitSlots] = useState([]);
-  const [digitSlotsInput, setDigitSlotsInput] = useState('');
-
-  // Export / Dataset Config
-  const [exportPages, setExportPages] = useState(40);
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [config, setConfig] = useState(INITIAL_CONFIG);
   const [generatedDataset, setGeneratedDataset] = useState(null);
+  const [exportState, setExportState] = useState(INITIAL_EXPORT_STATE);
 
-  // Multi-format export checkboxes (default PDF & EPUB checked, WAV optional) & statuses
-  const [selectedFormats, setSelectedFormats] = useState({ pdf: true, epub: true, wav: false });
-  const [isExportingPdf, setIsExportingPdf] = useState(false);
-  const [isExportingEpub, setIsExportingEpub] = useState(false);
-  const [isExportingWav, setIsExportingWav] = useState(false);
-  const [pdfExported, setPdfExported] = useState(false);
-  const [epubExported, setEpubExported] = useState(false);
-  const [wavExported, setWavExported] = useState(false);
+  const progressTimerRef = useRef(null);
+  const yieldTimerRef = useRef(null);
+  const mountedRef = useRef(true);
 
-
-  const [exportType, setExportType] = useState('pdf'); // 'pdf' | 'epub'
-  const [exportProgress, setExportProgress] = useState(null); // { current, total, percent, text }
-
-  const MAX_CUSTOM_GROUP_COUNT = 2000;
-  const effectiveGroupCount = isCustomCount
-    ? Math.min(MAX_CUSTOM_GROUP_COUNT, Math.max(1, parseInt(customCountInput, 10) || 100))
-    : groupCount;
-
-  // Recommended length: Letters & Mixed -> 5 chars, Numbers -> 4 chars
-  const recommendedLength = useMemo(() => {
-    if (presetMode === 'letters' || presetMode === 'mixed') return 5;
-    return 4;
-  }, [presetMode]);
-
-  // Mode switcher: automatically sets recommended length
-  const handleSelectPresetMode = (mode) => {
-    setPresetMode(mode);
-    setIsCustomLength(false);
-    setSelectedDigitSlots([]);
-    setDigitSlotsInput('');
-    if (mode === 'letters' || mode === 'mixed') {
-      setGroupLength(5);
-    } else {
-      setGroupLength(4);
+  const clearTimers = useCallback(() => {
+    if (progressTimerRef.current !== null) {
+      clearTimeout(progressTimerRef.current);
+      progressTimerRef.current = null;
     }
-  };
+    if (yieldTimerRef.current !== null) {
+      clearTimeout(yieldTimerRef.current);
+      yieldTimerRef.current = null;
+    }
+  }, []);
 
-  // Derive pool based on preset mode + optional punctuation
-  const pool = useMemo(() => {
-    const p = [];
-    if (presetMode === 'numbers') {
-      p.push(...'0123456789'.split(''));
-    } else if (presetMode === 'letters') {
-      p.push(...'abcdefghijklmnopqrstuvwxyz'.split(''));
-    } else {
-      p.push(...'0123456789abcdefghijklmnopqrstuvwxyz'.split(''));
-    }
-    if (includeSymbols) {
-      p.push(...['/', '?', ',', '.', '=']);
-    }
-    return p;
-  }, [presetMode, includeSymbols]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearTimers();
+    };
+  }, [clearTimers]);
+
+  const updateConfig = useCallback((patch) => {
+    setConfig((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const effectiveGroupCount = config.isCustomCount
+    ? Math.min(MAX_CUSTOM_GROUP_COUNT, Math.max(1, parseInt(config.customCountInput, 10) || 100))
+    : config.groupCount;
+
+  // 推荐字长：纯字母与混合默认 5 位，纯数字与呼号默认 4 位
+  const recommendedLength = config.presetMode === 'letters' || config.presetMode === 'mixed' ? 5 : 4;
 
   const effectiveLength = useMemo(() => {
-    if (isCustomLength) {
-      const parsed = parseInt(customLengthInput, 10);
-      return Math.max(1, Math.min(12, isNaN(parsed) ? 4 : parsed));
+    if (config.isCustomLength) {
+      const parsed = parseInt(config.customLengthInput, 10);
+      const fallback = recommendedLength;
+      return Math.max(GROUP_LENGTH_MIN, Math.min(GROUP_LENGTH_MAX, Number.isNaN(parsed) ? fallback : parsed));
     }
-    return groupLength;
-  }, [isCustomLength, customLengthInput, groupLength]);
+    return config.groupLength;
+  }, [config.isCustomLength, config.customLengthInput, config.groupLength, recommendedLength]);
 
-  const maxAllowedDigits = useMemo(() => {
-    return Math.max(1, effectiveLength - 2);
-  }, [effectiveLength]);
+  const maxAllowedDigits = Math.max(1, effectiveLength - 2);
 
   const effectiveMaxDigits = useMemo(() => {
-    let raw = isCustomMaxDigits ? parseInt(customMaxDigitsInput, 10) || 1 : maxDigitsPerGroup;
+    const raw = config.isCustomMaxDigits
+      ? parseInt(config.customMaxDigitsInput, 10) || 1
+      : config.maxDigitsPerGroup;
     return Math.min(Math.max(1, raw), maxAllowedDigits);
-  }, [isCustomMaxDigits, customMaxDigitsInput, maxDigitsPerGroup, maxAllowedDigits]);
+  }, [config.isCustomMaxDigits, config.customMaxDigitsInput, config.maxDigitsPerGroup, maxAllowedDigits]);
 
-  // Derived safe digit slots bounded by effectiveLength and effectiveMaxDigits
   const effectiveDigitSlots = useMemo(() => {
-    if (presetMode !== 'mixed' || !selectedDigitSlots.length) return [];
-    return selectedDigitSlots
-      .filter(s => s >= 0 && s < effectiveLength)
+    if (config.presetMode !== 'mixed' || !config.selectedDigitSlots.length) return [];
+    return config.selectedDigitSlots
+      .filter((s) => s >= 0 && s < effectiveLength)
       .slice(0, effectiveMaxDigits);
-  }, [presetMode, selectedDigitSlots, effectiveLength, effectiveMaxDigits]);
+  }, [config.presetMode, config.selectedDigitSlots, effectiveLength, effectiveMaxDigits]);
 
-  // Reset dataset and close
-  const handleClose = useCallback(() => {
-    setGeneratedDataset(null);
-    setExportProgress(null);
-    setPdfExported(false);
-    setEpubExported(false);
-    setWavExported(false);
-
-    onClose();
-  }, [onClose]);
-
-  const isBusyExporting = isGenerating || isExportingPdf || isExportingEpub || isExportingWav;
-
-  // ESC 键关闭弹窗（生成或导出期间避免误中断）
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && !isBusyExporting) {
-        handleClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isBusyExporting, handleClose]);
-
-  if (!isOpen) return null;
-
-  // Helper to generate a single page (or preview sample) of groups
-  const generateSinglePageGroups = (count = effectiveGroupCount) => {
-    if (presetMode === 'callsigns') {
-      const sample = generateStructuredRandomContent({
-        mode: 'callsigns',
-        groupCount: count,
-        includeCallsignSuffix
-      });
-      return sample?.groups || [];
+  const pool = useMemo(() => {
+    const chars =
+      config.presetMode === 'numbers'
+        ? '0123456789'.split('')
+        : config.presetMode === 'letters'
+          ? 'abcdefghijklmnopqrstuvwxyz'.split('')
+          : '0123456789abcdefghijklmnopqrstuvwxyz'.split('');
+    if (config.includeSymbols) {
+      chars.push('/', '?', ',', '.', '=');
     }
-    const sample = generateStructuredRandomContent({
-      mode: 'custom',
-      pool,
-      charsPerGroup: effectiveLength,
-      maxDigitsPerGroup: presetMode === 'mixed' ? effectiveMaxDigits : null,
-      digitSlots: presetMode === 'mixed' && effectiveDigitSlots.length > 0 ? effectiveDigitSlots : null,
-      groupCount: count,
-      allowAdjacentDuplicate: !noAdjacentDup,
-      customProfile: true
+    return chars;
+  }, [config.presetMode, config.includeSymbols]);
+
+  const isGenerating = exportState.activeFormat === 'generating';
+  const isBusy = exportState.activeFormat !== null;
+
+  // 切换主模式时自动恢复推荐字长并清空固定数字槽位
+  const handleSelectPresetMode = (mode) => {
+    updateConfig({
+      presetMode: mode,
+      isCustomLength: false,
+      groupLength: mode === 'letters' || mode === 'mixed' ? 5 : 4,
+      selectedDigitSlots: [],
+      digitSlotsInput: ''
     });
-    return sample?.groups || [];
   };
 
-  // Rapid 1-page practice directly into software player without multi-page export workflow
-  const handleStartPracticeDirect = () => {
-    let typeDesc = t('generator.title.mixed');
-    if (presetMode === 'numbers') typeDesc = t('generator.title.numbers');
-    else if (presetMode === 'letters') typeDesc = t('generator.title.letters');
-    else if (presetMode === 'callsigns') typeDesc = t('generator.title.callsigns');
+  // 重置预览与导出状态并关闭
+  const handleClose = useCallback(() => {
+    if (isBusy) return;
+    clearTimers();
+    setGeneratedDataset(null);
+    setExportState((prev) => ({
+      ...INITIAL_EXPORT_STATE,
+      selectedFormats: prev.selectedFormats
+    }));
+    onClose();
+  }, [isBusy, clearTimers, onClose]);
 
-    if (presetMode === 'callsigns') {
-      const suffixTag = includeCallsignSuffix ? ` ${t('generator.title.withSymbols')}` : '';
-      const config = {
-        mode: 'callsigns',
-        groupCount: effectiveGroupCount,
-        includeCallsignSuffix,
-        title: `${typeDesc} (${effectiveGroupCount} ${t('generator.title.groups')}${suffixTag})`
-      };
-      onGenerate(config);
-      handleClose();
-      return;
+  // 统一标题构建（单页直练与批量导出共用）
+  const buildDatasetTitle = (includePages) => {
+    const typeMap = {
+      numbers: t('generator.title.numbers'),
+      letters: t('generator.title.letters'),
+      mixed: t('generator.title.mixed'),
+      callsigns: t('generator.title.callsigns')
+    };
+    const typeDesc = typeMap[config.presetMode] || t('generator.title.mixed');
+
+    if (config.presetMode === 'callsigns') {
+      const suffixTag = config.includeCallsignSuffix ? ` ${t('generator.title.withSymbols')}` : '';
+      return `${typeDesc} (${effectiveGroupCount} ${t('generator.title.groups')}${suffixTag})`;
     }
 
-    const suffix = includeSymbols ? ` ${t('generator.title.withSymbols')}` : '';
-    const digitsInfo = presetMode === 'mixed' ? ` · ${t('generator.title.maxDigits', { count: effectiveMaxDigits })}` : '';
-    const slotInfo = (presetMode === 'mixed' && effectiveDigitSlots.length > 0)
-      ? ` ${t('generator.title.slotInfo', { slots: effectiveDigitSlots.map(s => s + 1).join(',') })}`
-      : '';
+    const suffix = config.includeSymbols ? ` ${t('generator.title.withSymbols')}` : '';
+    const digitsInfo =
+      config.presetMode === 'mixed' ? ` · ${t('generator.title.maxDigits', { count: effectiveMaxDigits })}` : '';
+    const slotInfo =
+      config.presetMode === 'mixed' && effectiveDigitSlots.length > 0
+        ? ` ${t('generator.title.slotInfo', { slots: effectiveDigitSlots.map((s) => s + 1).join(',') })}`
+        : '';
+    const countPart = includePages
+      ? `${config.exportPages} ${t('reader.pages.unit', '页')}`
+      : `${effectiveGroupCount} ${t('generator.title.groups')}`;
 
-    const config = {
-      mode: 'custom',
-      pool,
+    return `${typeDesc} (${effectiveLength} ${t('generator.title.chars')}${digitsInfo}${slotInfo} · ${countPart}${suffix})`;
+  };
+
+  // 调用统一多页报底生成器
+  const buildPages = (pageCount, onPageProgress) =>
+    generateTelegramPages({
+      pageCount,
+      presetMode: config.presetMode,
       charsPerGroup: effectiveLength,
-      maxDigitsPerGroup: presetMode === 'mixed' ? effectiveMaxDigits : null,
-      digitSlots: presetMode === 'mixed' && effectiveDigitSlots.length > 0 ? effectiveDigitSlots : null,
+      maxDigitsPerGroup: config.presetMode === 'mixed' ? effectiveMaxDigits : null,
       groupCount: effectiveGroupCount,
-      allowAdjacentDuplicate: !noAdjacentDup,
-      customProfile: true,
-      title: `${typeDesc} (${effectiveLength} ${t('generator.title.chars')}${digitsInfo}${slotInfo} · ${effectiveGroupCount} ${t('generator.title.groups')}${suffix})`
-    };
+      includeCallsignSuffix: config.includeCallsignSuffix,
+      pool,
+      noAdjacentDup: config.noAdjacentDup,
+      digitSlots: config.presetMode === 'mixed' && effectiveDigitSlots.length > 0 ? effectiveDigitSlots : null,
+      onPageProgress
+    });
 
-    onGenerate(config);
+  // 直接进入 1 页快速练习
+  const handleStartPracticeDirect = () => {
+    const title = buildDatasetTitle(false);
+    if (config.presetMode === 'callsigns') {
+      onGenerate({
+        mode: 'callsigns',
+        groupCount: effectiveGroupCount,
+        includeCallsignSuffix: config.includeCallsignSuffix,
+        title
+      });
+    } else {
+      onGenerate({
+        mode: 'custom',
+        pool,
+        charsPerGroup: effectiveLength,
+        maxDigitsPerGroup: config.presetMode === 'mixed' ? effectiveMaxDigits : null,
+        digitSlots: config.presetMode === 'mixed' && effectiveDigitSlots.length > 0 ? effectiveDigitSlots : null,
+        groupCount: effectiveGroupCount,
+        allowAdjacentDuplicate: !config.noAdjacentDup,
+        customProfile: true,
+        title
+      });
+    }
     handleClose();
   };
 
-  // Step 1 -> Step 2: Instantly enter export view with lightweight 1-page preview (full multi-page dataset is generated lazily on export)
+  // 步骤 1 -> 步骤 2：仅即时生成首页用于轻量预览，全量多页在用户确认保存路径后再生成
   const handlePrepareExportView = () => {
-    let typeDesc = t('generator.title.mixed');
-    if (presetMode === 'numbers') typeDesc = t('generator.title.numbers');
-    else if (presetMode === 'letters') typeDesc = t('generator.title.letters');
-    else if (presetMode === 'callsigns') typeDesc = t('generator.title.callsigns');
-
-    // Only generate Page 1 now (<1ms) so preview is instant and zero-lag; remaining pages are generated when user clicks Export
-    const firstPageGroups = generateSinglePageGroups(effectiveGroupCount);
-    const first20 = firstPageGroups.slice(0, 20).map(g => (Array.isArray(g) ? g.join('') : g));
-    const previewRows = [];
-    for (let i = 0; i < first20.length; i += 5) {
-      previewRows.push(first20.slice(i, i + 5));
-    }
-
-    const totalGroups = exportPages * effectiveGroupCount;
-    const avgLen = presetMode === 'callsigns' ? 6 : effectiveLength;
-    const totalChars = totalGroups * avgLen;
-
-    const suffixTag = includeCallsignSuffix ? ` ${t('generator.title.withSymbols')}` : '';
-    const suffix = includeSymbols ? ` ${t('generator.title.withSymbols')}` : '';
-    const digitsInfo = presetMode === 'mixed' ? ` · ${t('generator.title.maxDigits', { count: effectiveMaxDigits })}` : '';
-    const slotInfo = (presetMode === 'mixed' && effectiveDigitSlots.length > 0)
-      ? ` ${t('generator.title.slotInfo', { slots: effectiveDigitSlots.map(s => s + 1).join(',') })}`
-      : '';
-    const fullTitle = presetMode === 'callsigns'
-      ? `${typeDesc} (${effectiveGroupCount} ${t('generator.title.groups')}${suffixTag})`
-      : `${typeDesc} (${effectiveLength} ${t('generator.title.chars')}${digitsInfo}${slotInfo} · ${exportPages} ${t('reader.pages.unit', '页')}${suffix})`;
+    clearTimers();
+    const firstPageGroups = buildPages(1)[0] || [];
+    const totalGroups = config.exportPages * effectiveGroupCount;
+    const avgLen = config.presetMode === 'callsigns' ? 6 : effectiveLength;
 
     setGeneratedDataset({
       firstPageGroups,
-      pages: null, // Lazily populated when user clicks Export and confirms save path
-      totalPages: exportPages,
+      pages: null,
+      totalPages: config.exportPages,
       totalGroups,
-      totalChars,
-      previewRows,
-      title: fullTitle
+      totalChars: totalGroups * avgLen,
+      previewRows: buildPreviewRows(firstPageGroups),
+      title: buildDatasetTitle(true)
     });
-
-    setPdfExported(false);
-    setEpubExported(false);
-    setWavExported(false);
-  };
-
-  const handleToggleFormat = (fmt) => {
-    setSelectedFormats((prev) => ({
+    setExportState((prev) => ({
       ...prev,
-      [fmt]: !prev[fmt]
+      activeFormat: null,
+      exported: { pdf: false, epub: false, wav: false },
+      progress: null
     }));
   };
 
-  // Lazily build (or reuse) the full multi-page dataset with real-time progress bar AFTER user confirms save path
+  const handleToggleFormat = (fmt) => {
+    setExportState((prev) => ({
+      ...prev,
+      selectedFormats: {
+        ...prev.selectedFormats,
+        [fmt]: !prev.selectedFormats[fmt]
+      }
+    }));
+  };
+
+  // 确认保存路径后按需生成（或复用）全量多页报底数据
   const ensureFullPagesGenerated = async (progressScale = 0.7) => {
-    if (generatedDataset?.pages && generatedDataset.pages.length === exportPages) {
+    if (generatedDataset?.pages && generatedDataset.pages.length === config.exportPages) {
       return generatedDataset.pages;
     }
 
-    setIsGenerating(true);
-    try {
-      const pages = [generatedDataset.firstPageGroups || generateSinglePageGroups(effectiveGroupCount)];
-      for (let i = 1; i < exportPages; i++) {
-        if (i % 2 === 0 || i === exportPages - 1) {
-          const percent = Math.max(5, Math.round(((i + 1) / exportPages) * 100 * progressScale));
-          setExportProgress({
-            current: i + 1,
-            total: exportPages,
+    if (config.exportPages === 1 && generatedDataset?.firstPageGroups) {
+      const singlePages = [generatedDataset.firstPageGroups];
+      const actualChars = generatedDataset.firstPageGroups.reduce((s, g) => s + g.length, 0);
+      setGeneratedDataset((prev) => (prev ? { ...prev, pages: singlePages, totalChars: actualChars } : prev));
+      return singlePages;
+    }
+
+    setExportState((prev) => ({
+      ...prev,
+      activeFormat: 'generating',
+      progress: {
+        current: 1,
+        total: config.exportPages,
+        percent: 5,
+        text: (t('generator.pdfExport.generating') || '正在生成第 {current} / {total} 页报底...')
+          .replace('{current}', 1)
+          .replace('{total}', config.exportPages)
+      }
+    }));
+
+    // 让出一次渲染机会以便进度条可见
+    await new Promise((resolve) => {
+      yieldTimerRef.current = setTimeout(() => {
+        yieldTimerRef.current = null;
+        resolve();
+      }, 0);
+    });
+
+    const pages = buildPages(config.exportPages, (current, total) => {
+      if (!mountedRef.current) return;
+      if (current === total || current % 2 === 0) {
+        const percent = Math.max(5, Math.round((current / Math.max(1, total)) * 100 * progressScale));
+        setExportState((prev) => ({
+          ...prev,
+          progress: {
+            current,
+            total,
             percent,
             text: (t('generator.pdfExport.generating') || '正在生成第 {current} / {total} 页报底...')
-              .replace('{current}', i + 1)
-              .replace('{total}', exportPages)
-          });
-          await new Promise(r => setTimeout(r, 6));
-        }
-        pages.push(generateSinglePageGroups(effectiveGroupCount));
+              .replace('{current}', current)
+              .replace('{total}', total)
+          }
+        }));
       }
+    });
 
-      const actualChars = pages.reduce((sum, p) => sum + p.reduce((s, g) => s + g.length, 0), 0);
-      setGeneratedDataset((prev) => prev ? { ...prev, pages, totalChars: actualChars } : prev);
-      return pages;
-    } finally {
-      setIsGenerating(false);
+    const actualChars = pages.reduce((sum, p) => sum + p.reduce((s, g) => s + g.length, 0), 0);
+    if (mountedRef.current) {
+      setGeneratedDataset((prev) =>
+        prev
+          ? {
+              ...prev,
+              firstPageGroups: pages[0] || prev.firstPageGroups,
+              previewRows: buildPreviewRows(pages[0] || prev.firstPageGroups),
+              pages,
+              totalChars: actualChars
+            }
+          : prev
+      );
     }
+    return pages;
   };
 
-  // Unified Export Action:
-  // 1. Prompts save dialog FIRST (0ms, zero wasted computation if cancelled)
-  // 2. Generates the multi-page dataset with progress bar
-  // 3. Writes selected formats (.pdf and/or .epub) from the identical dataset
+  // 统一导出流程：先弹单次保存对话框，再生成全量数据，最后按勾选项写入同名多格式文件
   const handleExportSelected = async () => {
     if (!generatedDataset) return;
-    const { pdf, epub, wav } = selectedFormats;
-    if (!pdf && !epub && !wav) return;
+    const selectedList = ['pdf', 'epub', 'wav'].filter((fmt) => exportState.selectedFormats[fmt]);
+    if (selectedList.length === 0) return;
 
-    const safeFilename = (generatedDataset.title || 'Telegram').replace(/[/\\:*?"<>|]/g, '_');
+    clearTimers();
+    const safeFilename = sanitizeFilename(generatedDataset.title, 'Telegram');
+    const primaryFormat = selectedList[0];
+    const filter = SAVE_DIALOG_FILTERS[primaryFormat];
 
     try {
-      // Step 1: Open save dialog immediately before generating all pages
-      let chosenPath = null;
-      if (pdf) {
-        chosenPath = await save({
-          filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
-          defaultPath: `${safeFilename}.pdf`
-        });
-      } else if (epub) {
-        chosenPath = await save({
-          filters: [{ name: 'EPUB eBook', extensions: ['epub'] }],
-          defaultPath: `${safeFilename}.epub`
-        });
-      } else {
-        chosenPath = await save({
-          filters: [{ name: 'WAV Audio', extensions: ['wav'] }],
-          defaultPath: `${safeFilename}.wav`
-        });
-      }
-
-      // If user cancelled the save dialog, exit cleanly without generating anything
-      if (!chosenPath) {
-        return;
-      }
+      const chosenPath = await save({
+        filters: [{ name: filter.name, extensions: [filter.ext] }],
+        defaultPath: `${safeFilename}.${filter.ext}`
+      });
+      if (!chosenPath) return;
 
       const basePath = String(chosenPath).replace(/\.(pdf|epub|wav)$/i, '');
-      const targetPdfPath = pdf ? (String(chosenPath).endsWith('.pdf') ? String(chosenPath) : `${basePath}.pdf`) : `${basePath}.pdf`;
-      const targetEpubPath = epub ? (String(chosenPath).endsWith('.epub') ? String(chosenPath) : `${basePath}.epub`) : `${basePath}.epub`;
-      const targetWavPath = wav ? (String(chosenPath).endsWith('.wav') ? String(chosenPath) : `${basePath}.wav`) : `${basePath}.wav`;
+      const targetPaths = {
+        pdf: `${basePath}.pdf`,
+        epub: `${basePath}.epub`,
+        wav: `${basePath}.wav`
+      };
 
-      // Step 2: Now generate the full multi-page dataset (or reuse if already generated for this batch)
-      const selectedFormatsList = [pdf && 'pdf', epub && 'epub', wav && 'wav'].filter(Boolean);
-      const selectedCount = selectedFormatsList.length;
-      const prepShare = selectedCount > 1 ? 0.45 : 0.7;
-      setExportType(selectedFormatsList[0]);
+      const prepShare = selectedList.length > 1 ? 0.45 : 0.7;
+      setExportState((prev) => ({ ...prev, progressType: primaryFormat }));
+
       const pages = await ensureFullPagesGenerated(prepShare);
+      if (!mountedRef.current) return;
+
       const prepBasePercent = Math.round(prepShare * 100);
-      const perFormatSpan = (99 - prepBasePercent) / Math.max(1, selectedCount);
-      const getFormatProgressPercent = (formatKey, rawPercent) => {
-        const formatIndex = selectedFormatsList.indexOf(formatKey);
-        const start = prepBasePercent + formatIndex * perFormatSpan;
+      const perFormatSpan = (99 - prepBasePercent) / Math.max(1, selectedList.length);
+      const getFormatPercent = (fmtKey, rawPercent) => {
+        const idx = selectedList.indexOf(fmtKey);
+        const start = prepBasePercent + idx * perFormatSpan;
         return Math.min(99, Math.round(start + ((Number(rawPercent) || 0) / 100) * perFormatSpan));
       };
 
-      // Step 3: Export PDF if selected
-      if (pdf) {
-        setIsExportingPdf(true);
-        setExportType('pdf');
-        const { exportPdfPractice } = await import('../services/pdfExportService');
-        await exportPdfPractice({
-          exportPages: generatedDataset.totalPages,
-          presetMode,
-          effectiveLength,
-          effectiveMaxDigits,
-          effectiveGroupCount,
-          includeCallsignSuffix,
-          pool,
-          noAdjacentDup,
-          title: generatedDataset.title,
-          t,
-          onProgress: (prog) => {
-            setExportProgress({
-              ...prog,
-              percent: getFormatProgressPercent('pdf', prog?.percent ?? 90)
-            });
-          },
-          generatedPages: pages,
-          targetFilePath: targetPdfPath
-        });
-        setPdfExported(true);
-        setIsExportingPdf(false);
+      const commonPracticeParams = {
+        exportPages: generatedDataset.totalPages,
+        presetMode: config.presetMode,
+        effectiveLength,
+        effectiveMaxDigits,
+        effectiveGroupCount,
+        includeCallsignSuffix: config.includeCallsignSuffix,
+        pool,
+        noAdjacentDup: config.noAdjacentDup,
+        digitSlots: config.presetMode === 'mixed' && effectiveDigitSlots.length > 0 ? effectiveDigitSlots : null,
+        title: generatedDataset.title,
+        t,
+        generatedPages: pages
+      };
+
+      for (const fmt of selectedList) {
+        if (!mountedRef.current) return;
+        setExportState((prev) => ({ ...prev, activeFormat: fmt, progressType: fmt }));
+
+        if (fmt === 'pdf') {
+          const { exportPdfPractice } = await import('../services/pdfExportService');
+          await exportPdfPractice({
+            ...commonPracticeParams,
+            onProgress: (prog) => {
+              setExportState((prev) => ({
+                ...prev,
+                progress: { ...prog, percent: getFormatPercent('pdf', prog?.percent ?? 90) }
+              }));
+            },
+            targetFilePath: targetPaths.pdf
+          });
+        } else if (fmt === 'epub') {
+          const { exportEpubPractice } = await import('../services/epubExportService');
+          await exportEpubPractice({
+            ...commonPracticeParams,
+            onProgress: (prog) => {
+              setExportState((prev) => ({
+                ...prev,
+                progress: { ...prog, percent: getFormatPercent('epub', prog?.percent ?? 90) }
+              }));
+            },
+            targetFilePath: targetPaths.epub
+          });
+        } else if (fmt === 'wav') {
+          const fullPracticeText = pages
+            .map((p) => p.map((g) => (Array.isArray(g) ? g.join('') : String(g))).join(' '))
+            .join('\n\n');
+          const audioPrefs = readAudioExportPrefs();
+          const { exportMorseAudio } = await import('../services/audioExportService');
+          await exportMorseAudio({
+            text: fullPracticeText,
+            wpm: audioPrefs.wpm,
+            freq: audioPrefs.freq,
+            numberMode: audioPrefs.numberMode,
+            title: generatedDataset.title,
+            includeLrc: true,
+            onProgress: (prog) => {
+              setExportState((prev) => ({
+                ...prev,
+                progress: { ...prog, percent: getFormatPercent('wav', prog?.percent ?? 70) }
+              }));
+            },
+            targetFilePath: targetPaths.wav
+          });
+        }
+
+        if (mountedRef.current) {
+          setExportState((prev) => ({
+            ...prev,
+            exported: { ...prev.exported, [fmt]: true }
+          }));
+        }
       }
 
-      // Step 4: Export EPUB if selected (uses the exact same `pages` array)
-      if (epub) {
-        setIsExportingEpub(true);
-        setExportType('epub');
-        const { exportEpubPractice } = await import('../services/epubExportService');
-        await exportEpubPractice({
-          exportPages: generatedDataset.totalPages,
-          presetMode,
-          effectiveLength,
-          effectiveMaxDigits,
-          effectiveGroupCount,
-          includeCallsignSuffix,
-          pool,
-          noAdjacentDup,
-          title: generatedDataset.title,
-          t,
-          onProgress: (prog) => {
-            setExportProgress({
-              ...prog,
-              percent: getFormatProgressPercent('epub', prog?.percent ?? 90)
-            });
-          },
-          generatedPages: pages,
-          targetFilePath: targetEpubPath
-        });
-        setEpubExported(true);
-        setIsExportingEpub(false);
-      }
-
-      // Step 5: Export WAV Audio if selected
-      if (wav) {
-        setIsExportingWav(true);
-        setExportType('wav');
-        const fullPracticeText = pages.map(p => p.map(g => Array.isArray(g) ? g.join('') : String(g)).join(' ')).join('\n\n');
-        const prefSpeed = Number(localStorage.getItem('pref_morse_speed')) || 20;
-        const prefFreq = Number(localStorage.getItem('pref_morse_freq')) || 400;
-        const prefNumberMode = localStorage.getItem('pref_number_mode') || 'long';
-        const { exportMorseAudio } = await import('../services/audioExportService');
-        await exportMorseAudio({
-          text: fullPracticeText,
-          wpm: prefSpeed,
-          freq: prefFreq,
-          numberMode: prefNumberMode,
-          title: generatedDataset.title,
-          includeLrc: true,
-          onProgress: (prog) => {
-            setExportProgress({
-              ...prog,
-              percent: getFormatProgressPercent('wav', prog?.percent ?? 70)
-            });
-          },
-          targetFilePath: targetWavPath
-        });
-        setWavExported(true);
-        setIsExportingWav(false);
-      }
-
-      // Step 6: Complete
-      const exportedList = [];
-      if (pdf) exportedList.push('PDF');
-      if (epub) exportedList.push('EPUB');
-      if (wav) exportedList.push('WAV');
-
+      const exportedLabels = selectedList.map((f) => f.toUpperCase());
       let successText = '';
-      if (exportedList.length > 1) {
+      if (exportedLabels.length > 1) {
         successText = isEn
-          ? `Successfully exported ${exportedList.join(' & ')} files!`
-          : `已同时导出同名 ${exportedList.join('、')} 文件！`;
-      } else if (wav) {
+          ? `Successfully exported ${exportedLabels.join(' & ')} files!`
+          : `已同时导出同名 ${exportedLabels.join('、')} 文件！`;
+      } else if (selectedList[0] === 'wav') {
         successText = isEn
           ? 'Morse WAV audio & synced LRC lyrics exported successfully!'
           : 'WAV 音频与同步歌词导出成功！';
-      } else if (pdf) {
+      } else if (selectedList[0] === 'pdf') {
         successText = t('generator.pdfExport.successToast');
       } else {
         successText = t('generator.epubExport.successToast');
       }
 
-      setExportProgress({
-        current: exportPages,
-        total: exportPages,
-        percent: 100,
-        text: successText
-      });
-      setTimeout(() => {
-        setExportProgress(null);
-      }, 2600);
+      if (mountedRef.current) {
+        setExportState((prev) => ({
+          ...prev,
+          activeFormat: null,
+          progress: {
+            current: config.exportPages,
+            total: config.exportPages,
+            percent: 100,
+            text: successText
+          }
+        }));
+        progressTimerRef.current = setTimeout(() => {
+          progressTimerRef.current = null;
+          if (mountedRef.current) {
+            setExportState((prev) => ({ ...prev, progress: null }));
+          }
+        }, 2600);
+      }
     } catch (e) {
       console.error('Export error:', e);
-      setExportProgress(null);
-    } finally {
-      setIsExportingPdf(false);
-      setIsExportingEpub(false);
-      setIsExportingWav(false);
+      if (mountedRef.current) {
+        setExportState((prev) => ({ ...prev, activeFormat: null, progress: null }));
+      }
     }
   };
 
   const handleBackToConfig = () => {
+    clearTimers();
     setGeneratedDataset(null);
-    setExportProgress(null);
+    setExportState((prev) => ({ ...prev, activeFormat: null, progress: null }));
   };
 
-  return (
-    <div className="fixed top-8 inset-x-0 bottom-0 bg-backdrop z-[100] flex items-center justify-center p-4 sm:p-6 backdrop-blur-xs select-none animate-in fade-in duration-200">
-      <div className="bg-surface-card border border-line-strong rounded-2xl shadow-2xl w-[600px] max-w-[94vw] h-[640px] max-h-full overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
-        
-        {/* Modal Header */}
-        <div className="shrink-0 h-12 flex items-center justify-between px-5 bg-surface-subtle border-b border-line-default">
-          <div className="flex items-center gap-2 font-bold text-[16px] text-ink-primary">
-            {generatedDataset ? (
-              <>
-                <CheckCircle2 size={16} className="text-emerald-500" />
-                <span>{t('generator.ready.modalTitle')}</span>
-              </>
-            ) : (
-              <>
-                <Sparkles size={16} className="text-orange-500" />
-                <span>{t('generator.modal.title')}</span>
-              </>
-            )}
-          </div>
-          <button 
-            onClick={handleClose} 
-            className="p-1 rounded-md text-ink-muted hover:text-ink-primary hover:bg-surface-hover transition-colors cursor-pointer"
-          >
-            <X size={17} />
-          </button>
-        </div>
+  const activePillCls =
+    'border-orange-400 dark:border-orange-500/60 bg-orange-50/70 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400 font-semibold shadow-xs';
+  const inactivePillCls = 'border-line-default hover:bg-surface-hover text-ink-secondary';
 
-        {/* Modal Body: Two-step view */}
+  const progressBarGradient =
+    exportState.progressType === 'pdf'
+      ? 'bg-gradient-to-r from-emerald-500 via-teal-600 to-emerald-600'
+      : exportState.progressType === 'wav'
+        ? 'bg-gradient-to-r from-sky-500 via-cyan-600 to-sky-600'
+        : 'bg-gradient-to-r from-indigo-500 via-indigo-600 to-purple-600';
+
+  const header = (
+    <div className="shrink-0 h-12 flex items-center justify-between px-5 bg-surface-subtle border-b border-line-default">
+      <div className="flex items-center gap-2 font-bold text-[16px] text-ink-primary">
         {generatedDataset ? (
-          <TelegramReadyView
-            dataset={generatedDataset}
-            selectedFormats={selectedFormats}
-            onToggleFormat={handleToggleFormat}
-            isExportingPdf={isExportingPdf}
-            isExportingEpub={isExportingEpub}
-            isExportingWav={isExportingWav}
-            pdfExported={pdfExported}
-            epubExported={epubExported}
-            wavExported={wavExported}
-            onExportSelected={handleExportSelected}
-            onRegenerate={handlePrepareExportView}
-            onBackToConfig={handleBackToConfig}
-            onClose={handleClose}
-            isGenerating={isGenerating}
-          />
+          <>
+            <CheckCircle2 size={16} className="text-emerald-500" />
+            <span>{t('generator.ready.modalTitle')}</span>
+          </>
         ) : (
           <>
-            <div className="flex-1 p-6 space-y-5 text-[15px] text-ink-base overflow-y-auto custom-scrollbar">
-              <ModeSelector presetMode={presetMode} onSelectMode={handleSelectPresetMode} />
-              <GroupLengthSelector
-                presetMode={presetMode}
-                groupLength={groupLength}
-                setGroupLength={setGroupLength}
-                isCustomLength={isCustomLength}
-                setIsCustomLength={setIsCustomLength}
-                customLengthInput={customLengthInput}
-                setCustomLengthInput={setCustomLengthInput}
-                recommendedLength={recommendedLength}
-                maxDigitsPerGroup={maxDigitsPerGroup}
-                setMaxDigitsPerGroup={setMaxDigitsPerGroup}
-                isCustomMaxDigits={isCustomMaxDigits}
-                setIsCustomMaxDigits={setIsCustomMaxDigits}
-                customMaxDigitsInput={customMaxDigitsInput}
-                setCustomMaxDigitsInput={setCustomMaxDigitsInput}
-                maxAllowedDigits={maxAllowedDigits}
-                selectedDigitSlots={effectiveDigitSlots}
-                setSelectedDigitSlots={setSelectedDigitSlots}
-                digitSlotsInput={digitSlotsInput}
-                setDigitSlotsInput={setDigitSlotsInput}
-                effectiveLength={effectiveLength}
-                effectiveMaxDigits={effectiveMaxDigits}
-              />
-              <GroupCountSelector
-                groupCount={groupCount}
-                setGroupCount={setGroupCount}
-                isCustomCount={isCustomCount}
-                setIsCustomCount={setIsCustomCount}
-                customCountInput={customCountInput}
-                setCustomCountInput={setCustomCountInput}
-              />
-              <AdvancedOptions
-                presetMode={presetMode}
-                includeSymbols={includeSymbols}
-                setIncludeSymbols={setIncludeSymbols}
-                includeCallsignSuffix={includeCallsignSuffix}
-                setIncludeCallsignSuffix={setIncludeCallsignSuffix}
-                noAdjacentDup={noAdjacentDup}
-                setNoAdjacentDup={setNoAdjacentDup}
-              />
-              <ExportSettingsSection
-                exportPages={exportPages}
-                setExportPages={setExportPages}
-              />
-            </div>
-
-            <ModalFooter
-              isGenerating={isGenerating}
-              onClose={handleClose}
-              onGenerateBatch={handlePrepareExportView}
-              onStartPractice={handleStartPracticeDirect}
-            />
+            <Sparkles size={16} className="text-orange-500" />
+            <span>{t('generator.modal.title')}</span>
           </>
         )}
-
-        <ExportProgressBanner exportProgress={exportProgress} exportType={exportType} />
       </div>
+      <button
+        type="button"
+        onClick={handleClose}
+        disabled={isBusy}
+        className="p-1 rounded-md text-ink-muted hover:text-ink-primary hover:bg-surface-hover transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+      >
+        <X size={17} />
+      </button>
     </div>
+  );
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={handleClose}
+      header={header}
+      disableEsc={isBusy}
+      widthClass="w-[600px] max-w-[94vw] h-[640px] max-h-[calc(100vh-4rem)]"
+      className="rounded-2xl animate-in zoom-in-95 duration-200"
+      bodyClassName="flex-1 flex flex-col overflow-hidden"
+    >
+      {generatedDataset ? (
+        <TelegramReadyView
+          dataset={generatedDataset}
+          selectedFormats={exportState.selectedFormats}
+          activeFormat={exportState.activeFormat}
+          exported={exportState.exported}
+          onToggleFormat={handleToggleFormat}
+          onExportSelected={handleExportSelected}
+          onRegenerate={handlePrepareExportView}
+          onBackToConfig={handleBackToConfig}
+          onClose={handleClose}
+        />
+      ) : (
+        <>
+          <div className="flex-1 p-6 space-y-5 text-[15px] text-ink-base overflow-y-auto custom-scrollbar">
+            {/* 报底类型选择 */}
+            <div className="space-y-2">
+              <label className="font-bold text-ink-primary flex items-center gap-2">
+                <span className="w-1.5 h-3.5 bg-orange-500 rounded-full inline-block" />
+                {t('generator.mode.type')}
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                {MODE_OPTIONS.map(({ id, Icon, iconSize }) => {
+                  const isSelected = config.presetMode === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => handleSelectPresetMode(id)}
+                      className={`h-[80px] px-3.5 rounded-xl border flex flex-col justify-center gap-1 transition-all cursor-pointer ${
+                        isSelected ? activePillCls : inactivePillCls
+                      }`}
+                    >
+                      <div className="flex items-center justify-between w-full">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Icon size={iconSize} className="shrink-0" />
+                          <span className="truncate text-[15px]">{t(`generator.mode.${id}`)}</span>
+                        </div>
+                        {isSelected && <Check size={14} className="stroke-[2.5] shrink-0" />}
+                      </div>
+                      <span className="text-[15px] text-ink-muted font-mono text-left">
+                        {t(`generator.mode.${id}.sub`)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 组长与混合模式数字位置 */}
+            <GroupLengthSelector
+              config={config}
+              onUpdate={updateConfig}
+              bounds={{
+                minLength: GROUP_LENGTH_MIN,
+                maxLength: GROUP_LENGTH_MAX,
+                recommendedLength,
+                effectiveLength,
+                maxAllowedDigits,
+                effectiveMaxDigits,
+                effectiveDigitSlots
+              }}
+            />
+
+            {/* 每页组数 */}
+            <div className="space-y-2">
+              <label className="font-bold text-ink-primary flex items-center gap-2">
+                <span className="w-1.5 h-3.5 bg-orange-500 rounded-full inline-block" />
+                {t('generator.groupCount')}
+              </label>
+              <div className="grid grid-cols-3 gap-2.5">
+                {[50, 100].map((cnt) => (
+                  <button
+                    key={cnt}
+                    type="button"
+                    onClick={() => updateConfig({ groupCount: cnt, isCustomCount: false })}
+                    className={`h-12 px-3 rounded-xl border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      !config.isCustomCount && config.groupCount === cnt ? activePillCls : inactivePillCls
+                    }`}
+                  >
+                    <span>{t(`generator.groupCount.${cnt}`)}</span>
+                  </button>
+                ))}
+
+                <div
+                  onClick={() => updateConfig({ isCustomCount: true })}
+                  className={`h-12 px-3 rounded-xl border flex items-center justify-between gap-1.5 transition-all cursor-pointer ${
+                    config.isCustomCount ? activePillCls : inactivePillCls
+                  }`}
+                >
+                  <span className="text-[16px]">{t('generator.groupLength.custom')}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={MAX_CUSTOM_GROUP_COUNT}
+                    value={config.customCountInput}
+                    onFocus={() => updateConfig({ isCustomCount: true })}
+                    onChange={(e) => updateConfig({ isCustomCount: true, customCountInput: e.target.value })}
+                    className="w-16 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none text-center bg-surface-input border border-line-strong rounded px-1 py-0.5 text-[16px] font-mono text-ink-primary focus:outline-hidden"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* 高级选项 */}
+            <div className="space-y-2.5">
+              <label className="font-bold text-ink-primary flex items-center gap-2">
+                <span className="w-1.5 h-3.5 bg-orange-500 rounded-full inline-block" />
+                {t('generator.options')}
+              </label>
+              <div className="space-y-2 bg-surface-subtle p-3 rounded-xl border border-line-default">
+                {config.presetMode === 'callsigns' ? (
+                  <label className="flex items-center justify-between text-ink-base cursor-pointer select-none py-0.5">
+                    <span className="text-[16px]">{t('generator.options.includeCallsignSuffix')}</span>
+                    <input
+                      type="checkbox"
+                      checked={config.includeCallsignSuffix}
+                      onChange={(e) => updateConfig({ includeCallsignSuffix: e.target.checked })}
+                      className="w-4 h-4 rounded text-orange-600 accent-orange-500 cursor-pointer"
+                    />
+                  </label>
+                ) : (
+                  <>
+                    <label className="flex items-center justify-between text-ink-base cursor-pointer select-none py-0.5">
+                      <span className="text-[16px]">{t('generator.options.includeSymbols')}</span>
+                      <input
+                        type="checkbox"
+                        checked={config.includeSymbols}
+                        onChange={(e) => updateConfig({ includeSymbols: e.target.checked })}
+                        className="w-4 h-4 rounded text-orange-600 accent-orange-500 cursor-pointer"
+                      />
+                    </label>
+                    <div className="h-px bg-line-subtle" />
+                    <label className="flex items-center justify-between text-ink-base cursor-pointer select-none py-0.5">
+                      <span className="text-[16px]">{t('generator.options.noAdjacentDup')}</span>
+                      <input
+                        type="checkbox"
+                        checked={config.noAdjacentDup}
+                        onChange={(e) => updateConfig({ noAdjacentDup: e.target.checked })}
+                        className="w-4 h-4 rounded text-orange-600 accent-orange-500 cursor-pointer"
+                      />
+                    </label>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* 导出页数设置 */}
+            <div className="space-y-2 pt-2 border-t border-line-default">
+              <label className="font-bold text-ink-primary flex items-center gap-2">
+                <span className="w-1.5 h-3.5 bg-emerald-500 rounded-full inline-block" />
+                {t('generator.exportOptions')}
+              </label>
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-subtle border border-line-default">
+                <div className="flex flex-col">
+                  <span className="text-[15px] text-ink-base font-medium">{t('generator.exportPages')}</span>
+                  <span className="text-[12px] text-ink-muted">{t('generator.pdfExport.desc')}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={1000}
+                    value={config.exportPages}
+                    onChange={(e) =>
+                      updateConfig({ exportPages: Math.max(1, Math.min(1000, parseInt(e.target.value, 10) || 1)) })
+                    }
+                    className="w-24 h-8 px-2.5 text-[15px] font-mono text-right bg-surface-input border border-line-strong rounded-lg text-ink-primary focus:outline-hidden focus:border-indigo-400 dark:focus:border-indigo-500 transition-colors shadow-2xs"
+                  />
+                  <span className="text-[13px] text-ink-secondary">{t('reader.pages.unit', '页')}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 底部操作栏 */}
+          <div className="shrink-0 px-5 py-3.5 bg-surface-subtle border-t border-line-default flex justify-between gap-3 items-center">
+            <button
+              type="button"
+              onClick={handleClose}
+              disabled={isGenerating}
+              className="px-4 py-2 rounded-xl border border-line-strong text-ink-base hover:bg-surface-hover transition-colors text-[14px] font-medium cursor-pointer"
+            >
+              {t('generator.btn.cancel')}
+            </button>
+
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handlePrepareExportView}
+                disabled={isGenerating}
+                title={t('generator.btn.generateBatchTip')}
+                className="px-4 py-2 rounded-xl border border-orange-300 dark:border-orange-500/50 bg-orange-50/60 dark:bg-orange-500/10 text-orange-600 dark:text-orange-400 hover:bg-orange-100/80 dark:hover:bg-orange-500/20 transition-all text-[14px] font-medium flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
+              >
+                {isGenerating ? <RefreshCw size={14} className="animate-spin" /> : <Layers size={14} />}
+                <span>{isGenerating ? t('generator.btn.exporting') : t('generator.btn.generateBatch')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleStartPracticeDirect}
+                disabled={isGenerating}
+                title={t('generator.btn.startPracticeTip')}
+                className="px-5 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white transition-all text-[14px] font-medium flex items-center gap-1.5 shadow-xs hover:shadow-md cursor-pointer disabled:opacity-50"
+              >
+                <Play size={14} className="fill-current" />
+                <span>{t('generator.btn.startPracticeDirect')}</span>
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* 导出进度条横幅 */}
+      {exportState.progress && (
+        <div className="shrink-0 px-5 py-2.5 bg-indigo-50/90 dark:bg-indigo-950/50 border-t border-indigo-200/80 dark:border-indigo-800/80 space-y-1.5 animate-in fade-in duration-150 select-none">
+          <div className="flex items-center justify-between text-[13px] font-medium text-indigo-900 dark:text-indigo-200">
+            <span className="flex items-center gap-2 min-w-0">
+              <RefreshCw size={13} className="animate-spin text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <span className="truncate">{exportState.progress.text}</span>
+            </span>
+            <span className="font-mono text-indigo-600 dark:text-indigo-400 font-bold shrink-0">
+              {exportState.progress.percent}%
+            </span>
+          </div>
+          <div className="w-full h-2 bg-surface-muted rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-150 ease-out shadow-xs ${progressBarGradient}`}
+              style={{ width: `${exportState.progress.percent}%` }}
+            />
+          </div>
+        </div>
+      )}
+    </Modal>
   );
 }

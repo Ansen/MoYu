@@ -1,6 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChevronRight } from 'lucide-react';
 
+/**
+ * 标题栏应用下拉菜单（支持多级悬停子菜单）。
+ */
 export default function DropdownMenu({ isOpen, items, onSelect, onClose, isSubmenu = false }) {
   const [activeSubmenu, setActiveSubmenu] = useState(null);
   const timeoutRef = useRef(null);
@@ -18,18 +21,15 @@ export default function DropdownMenu({ isOpen, items, onSelect, onClose, isSubme
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
     }
-    if (hasSubmenu) {
-      setActiveSubmenu(itemId);
-    } else {
-      setActiveSubmenu(null);
-    }
+    setActiveSubmenu(hasSubmenu ? itemId : null);
   };
 
   const handleMouseLeave = () => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    // 保留 200ms 宽限窗口，方便指针斜向移入子菜单
     timeoutRef.current = setTimeout(() => {
       setActiveSubmenu(null);
-    }, 200); // 200ms grace window for smooth diagonal cursor movement
+    }, 200);
   };
 
   const handleSubmenuEnter = () => {
@@ -40,39 +40,33 @@ export default function DropdownMenu({ isOpen, items, onSelect, onClose, isSubme
   };
 
   const containerClass = isSubmenu
-    ? "w-max min-w-[160px] flex flex-col gap-0.5 p-1.5 bg-surface-popover/95 backdrop-blur-md border border-line-default/80 rounded-xl shadow-2xl shadow-slate-200/40 dark:shadow-black/40 animate-in fade-in zoom-in-95 duration-100"
-    : "absolute top-full left-0 mt-1.5 w-max min-w-[180px] flex flex-col gap-0.5 p-1.5 bg-surface-popover/95 backdrop-blur-md border border-line-default/80 rounded-xl shadow-2xl shadow-slate-200/40 dark:shadow-black/40 z-[10010] animate-in fade-in slide-in-from-top-1 duration-100 before:absolute before:-top-2 before:left-0 before:right-0 before:h-2";
+    ? 'w-max min-w-[160px] flex flex-col gap-0.5 p-1.5 bg-surface-popover/95 backdrop-blur-md border border-line-default/80 rounded-xl shadow-2xl shadow-slate-200/40 dark:shadow-black/40 animate-in fade-in zoom-in-95 duration-100'
+    : 'absolute top-full left-0 mt-1.5 w-max min-w-[180px] flex flex-col gap-0.5 p-1.5 bg-surface-popover/95 backdrop-blur-md border border-line-default/80 rounded-xl shadow-2xl shadow-slate-200/40 dark:shadow-black/40 z-[10010] animate-in fade-in slide-in-from-top-1 duration-100 before:absolute before:-top-2 before:left-0 before:right-0 before:h-2';
 
   return (
     <div className={containerClass}>
       {items.map((item, idx) => {
         if (item.type === 'divider') {
-          return <div key={idx} className="h-px w-full bg-line-subtle my-1"></div>;
-        }
-
-        if (item.type === 'header') {
-          return (
-            <div key={idx} className="px-2.5 py-1 text-[10px] font-bold text-ink-muted uppercase tracking-wider">
-              {item.label}
-            </div>
-          );
+          return <div key={idx} className="h-px w-full bg-line-subtle my-1" />;
         }
 
         const Icon = item.icon;
         const Check = item.checkIcon;
         const hasSubmenu = Boolean(item.submenuItems && item.submenuItems.length);
+        const isActive = activeSubmenu === item.id;
 
         return (
-          <div 
-            key={item.id || idx} 
+          <div
+            key={item.id || idx}
             className="relative"
             onMouseEnter={() => handleMouseEnter(item.id, hasSubmenu)}
             onMouseLeave={handleMouseLeave}
           >
-            <button 
-              className={`w-full text-left px-2.5 py-1.5 rounded-md flex items-center gap-2.5 whitespace-nowrap transition-colors text-ink-base group text-[13px] ${
-                activeSubmenu === item.id 
-                  ? 'bg-indigo-500 text-white dark:bg-indigo-600 dark:text-white' 
+            <button
+              type="button"
+              className={`w-full text-left px-2.5 py-1.5 rounded-md flex items-center gap-2.5 whitespace-nowrap transition-colors text-ink-base group text-[13px] cursor-pointer ${
+                isActive
+                  ? 'bg-indigo-500 text-white dark:bg-indigo-600 dark:text-white'
                   : 'hover:bg-indigo-500 hover:text-white'
               }`}
               onClick={(e) => {
@@ -85,42 +79,41 @@ export default function DropdownMenu({ isOpen, items, onSelect, onClose, isSubme
               }}
             >
               {Icon && (
-                <Icon 
-                  size={15} 
+                <Icon
+                  size={15}
                   className={`shrink-0 transition-colors ${
-                    activeSubmenu === item.id 
-                      ? 'text-white' 
-                      : 'text-slate-400 group-hover:text-white'
-                  }`} 
+                    isActive ? 'text-white' : 'text-slate-400 group-hover:text-white'
+                  }`}
                 />
               )}
               <span className="flex-1">{item.label}</span>
               {item.checked && Check && <Check size={14} className="opacity-80 shrink-0" />}
               {hasSubmenu && (
-                <ChevronRight 
-                  size={14} 
+                <ChevronRight
+                  size={14}
                   className={`shrink-0 ml-1 transition-colors ${
-                    activeSubmenu === item.id 
-                      ? 'text-white' 
-                      : 'text-slate-400 group-hover:text-white'
-                  }`} 
+                    isActive ? 'text-white' : 'text-slate-400 group-hover:text-white'
+                  }`}
                 />
               )}
             </button>
 
-            {/* Seamless Submenu Popover aligned directly with current item */}
-            {hasSubmenu && activeSubmenu === item.id && (
-              <div 
+            {/* 子菜单与当前项对齐展开 */}
+            {hasSubmenu && isActive && (
+              <div
                 className="absolute left-full -top-1.5 pl-2 z-[10010]"
                 onMouseEnter={handleSubmenuEnter}
                 onMouseLeave={handleMouseLeave}
               >
-                <DropdownMenu 
-                  isOpen={true} 
+                <DropdownMenu
+                  isOpen={true}
                   isSubmenu={true}
-                  items={item.submenuItems} 
-                  onSelect={(id) => { onSelect(id); onClose(); }} 
-                  onClose={onClose} 
+                  items={item.submenuItems}
+                  onSelect={(id) => {
+                    onSelect(id);
+                    onClose();
+                  }}
+                  onClose={onClose}
                 />
               </div>
             )}

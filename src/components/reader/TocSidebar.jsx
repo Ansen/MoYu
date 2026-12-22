@@ -3,7 +3,7 @@ import { useResizable } from '../../hooks/useResizable';
 import { useI18n } from '../../i18n';
 import { computeTocScrollTop } from '../../utils/tocScroll';
 
-export default function TocSidebar({ isOpen, toc, bookType, onTocClick, onItemClick }) {
+export default function TocSidebar({ isOpen, toc, bookType, onTocClick }) {
   const { width, startResizing } = useResizable(160, 120, 400);
   const { t } = useI18n();
   const listRef = useRef(null);
@@ -57,8 +57,6 @@ export default function TocSidebar({ isOpen, toc, bookType, onTocClick, onItemCl
 
   if (!isOpen || !toc || toc.length === 0) return null;
 
-  const handleClick = onTocClick || onItemClick;
-
   return (
     <div className="flex shrink-0 relative h-full select-none" style={{ width }}>
       <div className="w-full h-full bg-surface-chrome flex flex-col border-r border-line-default">
@@ -73,9 +71,7 @@ export default function TocSidebar({ isOpen, toc, bookType, onTocClick, onItemCl
               <button
                 key={item.id !== undefined ? item.id : idx}
                 ref={isActive ? activeItemRef : null}
-                onClick={() => {
-                  if (handleClick) handleClick(item);
-                }}
+                onClick={() => onTocClick?.(item)}
                 className={`w-full text-left px-2.5 py-1.5 text-[12.5px] rounded-md truncate transition-all cursor-pointer ${
                   isActive 
                     ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 font-semibold border border-indigo-200/80 dark:border-indigo-800/60 shadow-2xs' 

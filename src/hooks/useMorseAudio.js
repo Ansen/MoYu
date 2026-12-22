@@ -66,7 +66,6 @@ export function useMorseAudio() {
     config: snapshot.config,
     // 状态工具便捷计算
     isIdle: snapshot.state === AUDIO_STATE.IDLE || snapshot.state === AUDIO_STATE.STOPPED,
-    isWarming: snapshot.state === AUDIO_STATE.WARMING,
     // 控制接口
     toggle,
     play,

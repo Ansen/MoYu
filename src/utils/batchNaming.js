@@ -2,7 +2,7 @@
  * 批量导出命名与路径工具函数（纯函数，无运行环境依赖）
  */
 
-const INVALID_FILENAME_CHARS_RE = /[/\\:*?"<>|]/g;
+import { sanitizeFilename } from './runtime.js';
 
 /**
  * 清洗单个文件名片段，防止跨平台非法字符与尾部点号问题
@@ -16,8 +16,7 @@ export function sanitizeFilenameSegment(segment, maxLen = 80) {
     normalized += ch.charCodeAt(0) < 32 ? '_' : ch;
   }
 
-  const cleaned = normalized
-    .replace(INVALID_FILENAME_CHARS_RE, '_')
+  const cleaned = sanitizeFilename(normalized, '')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/\.+$/g, '')

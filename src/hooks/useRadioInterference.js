@@ -34,20 +34,18 @@ export function useRadioInterference(isPlaying = false, morseFreq = 600, current
     return { ...DEFAULT_MODES };
   });
 
-  // 更新干扰总强度并持久化
+  // 更新干扰总强度并持久化（同步由下方 useEffect 统一驱动）
   const setInterferenceLevel = useCallback((val) => {
     const num = Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
     setInterferenceLevelState(num);
     localStorage.setItem('pref_morse_interference', num.toString());
-    radioInterference.setLevel(num);
   }, []);
 
-  // 切换或批量更新干扰模式 (底噪 / QSB / QRH / QRM)
+  // 切换或批量更新干扰模式 (底噪 / QSB / QRH / QRM)（同步由下方 useEffect 统一驱动）
   const setInterferenceModes = useCallback((modesOrUpdater) => {
     setInterferenceModesState((prev) => {
       const next = typeof modesOrUpdater === 'function' ? modesOrUpdater(prev) : { ...prev, ...modesOrUpdater };
       localStorage.setItem('pref_morse_interference_modes', JSON.stringify(next));
-      radioInterference.setModes(next);
       return next;
     });
   }, []);

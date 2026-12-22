@@ -3,19 +3,19 @@
   "private": true,
   "version": "0.1.44",
   "type": "module",
+  "packageManager": "pnpm@11.5.2",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node tests/run_tests.js && node --test tests/morse_timing_audit.test.js"
+    "test": "node --test \"tests/*.test.js\""
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.1",
     "@tauri-apps/plugin-dialog": "~2.7.2",
     "@tauri-apps/plugin-fs": "~2.5.1",
     "@tauri-apps/plugin-process": "^2.3.1",
-    "@tauri-apps/plugin-store": "~2.4.4",
     "@tauri-apps/plugin-updater": "~2.10.1",
     "epubjs": "^0.3.93",
     "jspdf": "^4.2.1",
@@ -24,15 +24,10 @@
     "react-dom": "^19.2.7"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.3",
     "@tailwindcss/vite": "^4.3.3",
     "@tauri-apps/cli": "^2.11.4",
-    "@types/react": "^19.2.17",
-    "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
-    "autoprefixer": "^10.5.4",
     "oxlint": "^1.71.0",
-    "postcss": "^8.5.23",
     "tailwindcss": "^4.3.3",
     "vite": "^8.1.1"
   }

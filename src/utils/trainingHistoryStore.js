@@ -10,6 +10,17 @@ const MAX_HISTORY_RECORDS = 150;
 const EVENT_NAME = 'moyu-training-history-change';
 
 /**
+ * 跟发训练评级徽章共享配色（S-D）
+ */
+export const GRADE_COLORS = Object.freeze({
+  S: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/30',
+  A: 'text-sky-500 bg-sky-500/10 border-sky-500/30',
+  B: 'text-indigo-500 bg-indigo-500/10 border-indigo-500/30',
+  C: 'text-amber-500 bg-amber-500/10 border-amber-500/30',
+  D: 'text-rose-500 bg-rose-500/10 border-rose-500/30'
+});
+
+/**
  * 获取全部历史练习记录 (按时间倒序)
  * @returns {Array<object>}
  */

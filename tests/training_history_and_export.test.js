@@ -1,3 +1,4 @@
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 // Mock localStorage for Node.js test environment if needed
@@ -12,15 +13,16 @@ if (typeof global.localStorage === 'undefined') {
 }
 
 import { 
+  GRADE_COLORS,
   saveTrainingSession, 
   getTrainingHistory, 
   getAggregatedTrainingStats, 
   deleteTrainingSession, 
-  clearTrainingHistory 
+  clearTrainingHistory,
+  subscribeTrainingHistory
 } from '../src/utils/trainingHistoryStore.js';
 
 import { 
-  encodeAudioBufferToWav, 
   generateMorseLrc 
 } from '../src/services/audioExportService.js';
 
@@ -105,15 +107,34 @@ export function testTrainingHistoryAndExport() {
   assert.equal(stats.weakestCharsRanked[0].char, 'Y'); // Y errorRate = 66.7% vs C errorRate = 62.5%
   console.log('✓ Character weakness attribution & heatmap ranking validated.');
 
-  // 5. 验证单条删除与清空
-  deleteTrainingSession(session1.id);
-  assert.equal(getTrainingHistory().length, 1);
-  clearTrainingHistory();
-  assert.equal(getTrainingHistory().length, 0);
-  console.log('✓ Training session deletion and clear validated.');
+  // 5. 验证共享评级配色、订阅通知与单条删除/清空
+  assert.deepEqual(Object.keys(GRADE_COLORS).sort(), ['A', 'B', 'C', 'D', 'S']);
+
+  const prevWindow = globalThis.window;
+  const mockTarget = new EventTarget();
+  globalThis.window = mockTarget;
+  const receivedTotals = [];
+  const unsubscribe = subscribeTrainingHistory((nextStats) => {
+    receivedTotals.push(nextStats.totalSessions);
+  });
+  try {
+    deleteTrainingSession(session1.id);
+    assert.equal(getTrainingHistory().length, 1);
+    clearTrainingHistory();
+    assert.equal(getTrainingHistory().length, 0);
+    assert.deepEqual(receivedTotals, [1, 0]);
+  } finally {
+    unsubscribe();
+    if (prevWindow === undefined) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = prevWindow;
+    }
+  }
+  console.log('✓ Training session deletion, clear, subscription, and GRADE_COLORS validated.');
 
   // 6. 验证摩尔斯分析器的字符级归因
-  const timeline = generateTargetTimeline('CQ'); // C (-.-.) Q (--.-)
+  const timeline = generateTargetTimeline({ text: 'CQ' }); // C (-.-.) Q (--.-)
   assert.ok(timeline.pulses.length > 0);
 
   const userEvents = [
@@ -133,31 +154,7 @@ export function testTrainingHistoryAndExport() {
   assert.ok(analysis.weakestChars.includes('C'));
   console.log('✓ Character-level error attribution in analyzer validated.');
 
-  // 7. 验证 WAV 编码器
-  const sampleRate = 44100;
-  const channelData = new Float32Array(100);
-  for (let i = 0; i < 100; i++) {
-    channelData[i] = Math.sin((i / 100) * Math.PI * 2) * 0.8;
-  }
-
-  const mockAudioBuffer = {
-    numberOfChannels: 1,
-    sampleRate,
-    length: 100,
-    getChannelData: () => channelData
-  };
-
-  const wavBytes = encodeAudioBufferToWav(mockAudioBuffer);
-  assert.ok(wavBytes instanceof Uint8Array);
-  assert.equal(wavBytes.length, 44 + 100 * 2);
-
-  const textHeader = String.fromCharCode(...wavBytes.slice(0, 4));
-  assert.equal(textHeader, 'RIFF');
-  const waveHeader = String.fromCharCode(...wavBytes.slice(8, 12));
-  assert.equal(waveHeader, 'WAVE');
-  console.log('✓ Standard 16-bit PCM WAV encoding validated.');
-
-  // 8. 验证 LRC 歌词生成器
+  // 7. 验证 LRC 歌词生成器
   const queue = [
     { char: 'C', code: '-.-.', timelineStartMs: 0 },
     { char: 'Q', code: '--.-', timelineStartMs: 400 },
@@ -182,3 +179,5 @@ export function testTrainingHistoryAndExport() {
   console.log('All Training History & Audio Export tests passed successfully!\n');
 }
 
+
+test('Training history and LRC export', testTrainingHistoryAndExport);

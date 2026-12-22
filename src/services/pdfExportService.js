@@ -1,11 +1,10 @@
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeFile } from '@tauri-apps/plugin-fs';
-import { generateStructuredRandomContent } from '../utils/morse/structuredRandom';
+import { generateTelegramPages } from '../utils/morse/structuredRandom';
 import { generateTelegramPdf } from '../utils/pdfHelper';
+import { sanitizeFilename } from '../utils/runtime';
 
-/**
- * Service to generate and export multi-page A4 Landscape Telegram Training PDF
- */
+/** 生成并导出多页 A4 横版电报抄收练习 PDF */
 export async function exportPdfPractice({
   exportPages,
   presetMode,
@@ -22,72 +21,48 @@ export async function exportPdfPractice({
   generatedPages: pregeneratedPages,
   targetFilePath = null
 }) {
-  const generatedPages = [];
-
-  if (pregeneratedPages && Array.isArray(pregeneratedPages) && pregeneratedPages.length > 0) {
-    generatedPages.push(...pregeneratedPages);
-  } else {
-    for (let i = 0; i < exportPages; i++) {
-      const percent = Math.min(80, Math.round(5 + ((i + 1) / exportPages) * 75));
-      if (onProgress) {
-        onProgress({
-          current: i + 1,
-          total: exportPages,
-          percent,
+  const generatedPages = Array.isArray(pregeneratedPages) && pregeneratedPages.length > 0
+    ? [...pregeneratedPages]
+    : generateTelegramPages({
+      pageCount: exportPages,
+      presetMode,
+      charsPerGroup: effectiveLength,
+      maxDigitsPerGroup: effectiveMaxDigits,
+      groupCount: effectiveGroupCount,
+      includeCallsignSuffix,
+      pool,
+      noAdjacentDup,
+      digitSlots,
+      onPageProgress: (current, total) => {
+        onProgress?.({
+          current,
+          total,
+          percent: Math.min(80, Math.round(5 + (current / total) * 75)),
           text: (t('generator.pdfExport.generating') || '正在生成第 {current} / {total} 页 PDF...')
-            .replace('{current}', i + 1)
-            .replace('{total}', exportPages)
+            .replace('{current}', current)
+            .replace('{total}', total)
         });
       }
-      if (i % 2 === 0 || i === exportPages - 1) {
-        await new Promise(r => setTimeout(r, 6));
-      }
-
-      let sample = null;
-      if (presetMode === 'callsigns') {
-        sample = generateStructuredRandomContent({
-          mode: 'callsigns',
-          groupCount: effectiveGroupCount,
-          includeCallsignSuffix
-        });
-      } else {
-        sample = generateStructuredRandomContent({
-          mode: 'custom',
-          pool,
-          charsPerGroup: effectiveLength,
-          maxDigitsPerGroup: presetMode === 'mixed' ? effectiveMaxDigits : null,
-          digitSlots: presetMode === 'mixed' ? digitSlots : null,
-          groupCount: effectiveGroupCount,
-          allowAdjacentDuplicate: !noAdjacentDup,
-          customProfile: true
-        });
-      }
-      generatedPages.push(sample?.groups || []);
-    }
-  }
+    });
 
   let filePath = targetFilePath;
   if (!filePath) {
-    const safeFilename = (title || 'Telegram').replace(/[/\\:*?"<>|]/g, '_');
     filePath = await save({
       filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
-      defaultPath: `${safeFilename}.pdf`
+      defaultPath: `${sanitizeFilename(title)}.pdf`
     });
   }
 
   if (!filePath) return false;
 
-  if (onProgress) {
-    onProgress({
-      current: exportPages,
-      total: exportPages,
-      percent: 88,
-      text: t('generator.pdfExport.saving') || '正在生成 PDF 矢量排版...'
-    });
-  }
-  await new Promise(r => setTimeout(r, 15));
+  onProgress?.({
+    current: exportPages,
+    total: exportPages,
+    percent: 88,
+    text: t('generator.pdfExport.saving') || '正在生成 PDF 矢量排版...'
+  });
 
-  const pdfBytes = generateTelegramPdf({
+  const pdfBytes = await generateTelegramPdf({
     pages: generatedPages,
     title,
     presetMode,
@@ -96,15 +71,12 @@ export async function exportPdfPractice({
     includePageNumber: true
   });
 
-  if (onProgress) {
-    onProgress({
-      current: exportPages,
-      total: exportPages,
-      percent: 95,
-      text: t('generator.pdfExport.saving') || '正在写入 PDF 文件...'
-    });
-  }
-  await new Promise(r => setTimeout(r, 10));
+  onProgress?.({
+    current: exportPages,
+    total: exportPages,
+    percent: 95,
+    text: t('generator.pdfExport.saving') || '正在写入 PDF 文件...'
+  });
 
   await writeFile(filePath, pdfBytes);
   return filePath;

@@ -1,3 +1,4 @@
+import { test } from 'node:test';
 import { translations } from '../src/i18n/locales.js';
 
 export function testI18nReader() {
@@ -63,3 +64,5 @@ export function testI18nReader() {
 
   console.log('All i18n reader tests passed successfully!\n');
 }
+
+test('i18n reader and toolbar keys', testI18nReader);

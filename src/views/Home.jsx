@@ -1,7 +1,6 @@
 import React from 'react';
-import { Languages, Library } from 'lucide-react';
+import { Languages, Library, ArrowRight } from 'lucide-react';
 import { useI18n } from '../i18n';
-import FeatureCard from '../components/common/FeatureCard';
 import RecentFileItem from '../components/common/RecentFileItem';
 
 function resolveGreetingKey() {
@@ -17,39 +16,62 @@ export default function HomeView({ setView, recentFiles, openFileProgrammaticall
   const { t } = useI18n();
   const greeting = t(resolveGreetingKey());
 
+  const featureCards = [
+    {
+      id: 'translator',
+      icon: Languages,
+      title: t('home.translator.title'),
+      desc: t('home.translator.desc'),
+      iconWrapClass: 'bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400',
+      actionClass: 'text-indigo-600 dark:text-indigo-400',
+      iconClass: '',
+    },
+    {
+      id: 'library',
+      icon: Library,
+      title: t('home.player.title'),
+      desc: t('home.player.desc'),
+      iconWrapClass: 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400',
+      actionClass: 'text-emerald-600 dark:text-emerald-400',
+      iconClass: 'ml-1',
+    },
+  ];
+
   return (
     <div className="h-full overflow-y-auto bg-surface-subtle p-8 md:p-12 custom-scrollbar select-none text-ink-base">
       <div className="w-full space-y-12">
-        
-        {/* Header */}
+        {/* 头部问候 */}
         <div className="space-y-3">
           <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-ink-primary">
             {greeting}, {t('home.welcome')}
           </h1>
-          <p className="text-ink-secondary text-lg">
-            {t('home.subtitle')}
-          </p>
+          <p className="text-ink-secondary text-lg">{t('home.subtitle')}</p>
         </div>
 
-        {/* Feature Cards */}
+        {/* 功能入口卡片 */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <FeatureCard 
-            icon={Languages}
-            title={t('home.translator.title')}
-            desc={t('home.translator.desc')}
-            onClick={() => setView('translator')}
-            colorClass="indigo"
-          />
-          <FeatureCard 
-            icon={Library}
-            title={t('home.player.title')}
-            desc={t('home.player.desc')}
-            onClick={() => setView('library')}
-            colorClass="emerald"
-          />
+          {featureCards.map(({ id, icon: Icon, title, desc, iconWrapClass, actionClass, iconClass }) => (
+            <div
+              key={id}
+              onClick={() => setView(id)}
+              className="group relative bg-surface-card rounded-xl border border-line-default p-8 hover:shadow-xl hover:-translate-y-1 transition-all cursor-pointer overflow-hidden"
+            >
+              <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:opacity-10 transition-opacity pointer-events-none">
+                <Icon size={120} />
+              </div>
+              <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-6 shadow-sm ${iconWrapClass}`}>
+                <Icon size={28} className={iconClass} />
+              </div>
+              <h2 className="text-xl font-bold text-ink-primary mb-3">{title}</h2>
+              <p className="text-ink-secondary text-sm leading-relaxed mb-6">{desc}</p>
+              <div className={`flex items-center font-medium text-sm gap-1 group-hover:gap-2 transition-all ${actionClass}`}>
+                {t('home.card.launch')} <ArrowRight size={16} />
+              </div>
+            </div>
+          ))}
         </div>
 
-        {/* Recent Files */}
+        {/* 最近打开的文件 */}
         {recentFiles && recentFiles.length > 0 && (
           <div className="pt-6">
             <h3 className="text-sm font-bold text-ink-muted uppercase tracking-wider mb-6">{t('home.recent')}</h3>
@@ -68,7 +90,6 @@ export default function HomeView({ setView, recentFiles, openFileProgrammaticall
             </div>
           </div>
         )}
-
       </div>
     </div>
   );

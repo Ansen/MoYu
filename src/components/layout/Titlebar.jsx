@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useI18n } from '../../i18n';
 import { useTheme } from '../../theme';
-import DropdownMenu from '../common/DropdownMenu';
+import DropdownMenu from './DropdownMenu';
 import { Sun, Moon, Monitor, Languages, Type, Settings, Info, Check, BookOpen, Minus, Square, Copy, X as CloseIcon, ChevronDown, Sparkles, Folder, FileText } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createWindowMaximizedMonitor, toggleMainWindowMaximize } from '../../utils/windowStatePrefs';

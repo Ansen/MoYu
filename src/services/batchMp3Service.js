@@ -1,6 +1,7 @@
 import { readDir, readTextFile } from '@tauri-apps/plugin-fs';
 import { extractEpubChapters } from '../utils/epubHelper.js';
 import { textToMorseTokens } from '../utils/morseCode.js';
+import { runConcurrent } from '../utils/runtime.js';
 import { exportMorseMp3File } from './audioExportService.js';
 import {
   allocateUniqueFilename,
@@ -201,11 +202,16 @@ export async function runBatchMp3Export({
   const totalFiles = sources.length;
   let fileIdx = 0;
 
-  while (fileIdx < totalFiles) {
+  const checkCancelled = () => {
     if (shouldCancel?.()) {
       result.cancelled = true;
-      break;
+      return true;
     }
+    return false;
+  };
+
+  while (fileIdx < totalFiles) {
+    if (checkCancelled()) break;
 
     const source = sources[fileIdx];
 
@@ -219,29 +225,19 @@ export async function runBatchMp3Export({
       }
 
       const readResults = new Array(txtRun.length);
-      const readWorkerCount = Math.min(maxConcurrency, txtRun.length);
-      let nextReadIdx = 0;
-
-      const readWorkers = Array.from({ length: readWorkerCount }, async () => {
-        while (true) {
-          if (shouldCancel?.()) {
-            result.cancelled = true;
-            break;
-          }
-          const idx = nextReadIdx++;
-          if (idx >= txtRun.length) break;
-
-          const item = txtRun[idx];
+      await runConcurrent(
+        txtRun,
+        maxConcurrency,
+        async (item, idx) => {
           try {
             const text = await readTextFileFn(item.source.path);
             readResults[idx] = { ok: true, text };
           } catch (err) {
             readResults[idx] = { ok: false, error: err?.message || String(err) };
           }
-        }
-      });
-
-      await Promise.all(readWorkers);
+        },
+        checkCancelled
+      );
 
       const slots = new Array(txtRun.length);
       const exportJobs = [];
@@ -301,19 +297,10 @@ export async function runBatchMp3Export({
       }
 
       if (!result.cancelled && exportJobs.length > 0) {
-        const exportWorkerCount = Math.min(maxConcurrency, exportJobs.length);
-        let nextJobIdx = 0;
-
-        const exportWorkers = Array.from({ length: exportWorkerCount }, async () => {
-          while (true) {
-            if (shouldCancel?.()) {
-              result.cancelled = true;
-              break;
-            }
-            const jobIdx = nextJobIdx++;
-            if (jobIdx >= exportJobs.length) break;
-
-            const job = exportJobs[jobIdx];
+        await runConcurrent(
+          exportJobs,
+          maxConcurrency,
+          async (job) => {
             const startPercent = Math.min(
               99,
               Math.round(((runStartIdx + completedInRun) / Math.max(1, totalFiles)) * 100)
@@ -371,10 +358,9 @@ export async function runBatchMp3Export({
                 currentItem: job.outFilename
               });
             }
-          }
-        });
-
-        await Promise.all(exportWorkers);
+          },
+          checkCancelled
+        );
       }
 
       flushIndexedSlots(slots, result);
@@ -465,19 +451,10 @@ export async function runBatchMp3Export({
       }
 
       if (exportJobs.length > 0) {
-        const exportWorkerCount = Math.min(maxConcurrency, exportJobs.length);
-        let nextJobIdx = 0;
-
-        const exportWorkers = Array.from({ length: exportWorkerCount }, async () => {
-          while (true) {
-            if (shouldCancel?.()) {
-              result.cancelled = true;
-              break;
-            }
-            const jobIdx = nextJobIdx++;
-            if (jobIdx >= exportJobs.length) break;
-
-            const job = exportJobs[jobIdx];
+        await runConcurrent(
+          exportJobs,
+          maxConcurrency,
+          async (job) => {
             const itemPercent = Math.min(
               99,
               Math.round(basePercent + ((completedChapters + 0.5) / chapterCount) * fileSpan)
@@ -539,10 +516,9 @@ export async function runBatchMp3Export({
                 currentItem: job.outFilename
               });
             }
-          }
-        });
-
-        await Promise.all(exportWorkers);
+          },
+          checkCancelled
+        );
       }
 
       flushIndexedSlots(slots, result);

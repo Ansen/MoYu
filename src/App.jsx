@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { X } from 'lucide-react';
 import Titlebar from './components/layout/Titlebar';
 import Sidebar from './components/layout/Sidebar';
 import HomeView from './views/Home';
 import { useEbook } from './hooks/useEbook';
 import { useI18n } from './i18n';
 import { useTheme } from './theme';
+import { isTauriRuntime } from './utils/runtime';
 
 const loadTranslatorView = () => import('./views/Translator');
 const loadLibraryView = () => import('./views/Library');
@@ -99,7 +101,7 @@ function App() {
 
   // 首帧挂载后立即通过 DWM Cloak 唤醒 WebView2 GPU 合成首帧，确认绘制完成即瞬时揭开
   useEffect(() => {
-    if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) {
+    if (!isTauriRuntime()) {
       return;
     }
 
@@ -306,7 +308,7 @@ function App() {
                 }}
                 className="text-ink-muted hover:text-ink-primary p-1 cursor-pointer"
               >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                <X size={15} />
               </button>
             )}
           </div>

@@ -1,17 +1,14 @@
 // translator.js
-// Standard Morse Code mapping for 0-9
-const digitToMorse = {
-  '0': '-----', '1': '.----', '2': '..---', '3': '...--', '4': '....-',
-  '5': '.....', '6': '-....', '7': '--...', '8': '---..', '9': '----.'
-};
+import { MORSE_DICT, NUMBER_MODES } from './morseCode.js';
+
+// 从统一码表派生 0-9 与 A-Z 的摩斯映射（排除标点/勤务符号以免反向查表冲突）
+const digitToMorse = NUMBER_MODES.long;
 
 const charToMorse = {
   ...digitToMorse,
-  'A': '.-', 'B': '-...', 'C': '-.-.', 'D': '-..', 'E': '.', 'F': '..-.',
-  'G': '--.', 'H': '....', 'I': '..', 'J': '.---', 'K': '-.-', 'L': '.-..',
-  'M': '--', 'N': '-.', 'O': '---', 'P': '.--.', 'Q': '--.-', 'R': '.-.',
-  'S': '...', 'T': '-', 'U': '..-', 'V': '...-', 'W': '.--', 'X': '-..-',
-  'Y': '-.--', 'Z': '--..'
+  ...Object.fromEntries(
+    Object.entries(MORSE_DICT).filter(([k]) => /^[A-Z]$/.test(k))
+  )
 };
 
 const morseToChar = Object.fromEntries(
@@ -82,64 +79,6 @@ export function chineseToCodes(text, charToCodeDict) {
   }
   
   return codes.join(' ');
-}
-
-export function chineseToCodesTokens(text, charToCodeDict) {
-  let tokens = [];
-  let currentWord = '';
-  
-  const normalizedText = normalizeShortcuts(text);
-
-  for (let i = 0; i < normalizedText.length; i++) {
-    const char = normalizedText[i];
-    
-    if (/^[0-9a-zA-Z]$/.test(char)) {
-      currentWord += char;
-    } else {
-      if (currentWord) {
-        tokens.push({ char: currentWord, code: currentWord.toUpperCase() });
-        currentWord = '';
-      }
-      
-      if (charToCodeDict[char]) {
-        tokens.push({ char: denormalizeShortcuts(char), code: charToCodeDict[char] });
-      } else if (char.trim() !== '') {
-        tokens.push({ char: char, code: char.toUpperCase() });
-      }
-    }
-  }
-  
-  if (currentWord) {
-    tokens.push({ char: currentWord, code: currentWord.toUpperCase() });
-  }
-  
-  return tokens;
-}
-
-export function codesToMorse(codesStr) {
-  // codesStr is something like "0001 0002" or "0001 9901 0002" or "0001 H E L L O"
-  if (!codesStr.trim()) return '';
-  
-  const groups = codesStr.trim().split(/\s+/);
-  
-  const morseGroups = groups.map(group => {
-    // For each code group (like "0001" or "H") convert characters to morse
-    let morseChars = [];
-    for (let i = 0; i < group.length; i++) {
-      const c = group[i].toUpperCase();
-      if (charToMorse[c]) {
-        morseChars.push(charToMorse[c]);
-      } else {
-        // If it's completely unsupported, just pass it through
-        morseChars.push(c); 
-      }
-    }
-    // Join morse characters of a single code group with a space
-    return morseChars.join(' ');
-  });
-  
-  // Join code groups with ' / '
-  return morseGroups.join(' / ');
 }
 
 export function morseToCodes(morseStr) {

@@ -1,51 +1,39 @@
-import { textToMorseTokens, getCharMorseCode, normalizeMorseTokenGaps } from './morseCode.js';
+import { MORSE_AUDIO_CONFIG, clampWpm } from '../config/morseAudio.js';
+import { getCharMorseCode } from './morseCode.js';
+import { buildMarkerAwareTokenQueue } from './morseExportPlan.js';
 
 /**
  * 计算标准 WPM 下单个时间单元 (unit / dot) 的毫秒数
  * PARIS 标准: 1 WPM = 50 units / 分钟 => 1 unit = 60,000 / (50 * wpm) = 1200 / wpm ms
  */
-export function calculateUnitDuration(wpm = 20) {
-  const safeWpm = Math.max(5, Math.min(60, Number(wpm) || 20));
+export function calculateUnitDuration(wpm = MORSE_AUDIO_CONFIG.WPM.DEFAULT) {
+  const safeWpm = clampWpm(Number(wpm) || MORSE_AUDIO_CONFIG.WPM.DEFAULT);
   return 1200 / safeWpm;
 }
 
 /**
- * 根据文本和配置生成标准目标时间轴
- * @param {string} text - 输入文本
- * @param {number} wpm - 速度
- * @param {string} numberMode - 'long' | 'short5' | 'short10'
+ * 根据配置对象生成标准目标时间轴
+ * @param {object} params
+ * @param {string} [params.text=''] - 输入文本
+ * @param {number} [params.wpm] - 发报速度 (WPM)
+ * @param {string} [params.numberMode='long'] - 'long' | 'short5' | 'short10'
+ * @param {boolean} [params.enableMarkers=false] - 是否启用起止符
+ * @param {string} [params.prefixMarker=''] - 前缀起止符
+ * @param {string} [params.suffixMarker=''] - 后缀起止符
+ * @param {number} [params.startIndex=0] - 正文起始索引
+ * @param {Array|null} [params.queue=null] - 播放器实时权威队列
  * @returns {object} { pulses: Array, gaps: Array, totalDuration: number, unitMs: number, tokens: Array }
  */
-export function generateTargetTimeline(input, wpm = 20, numberMode = 'long', options = {}) {
-  let text = '';
-  let configWpm = wpm;
-  let configNumberMode = numberMode;
-  let enableMarkers = false;
-  let prefixMarker = '';
-  let suffixMarker = '';
-  let startIndex = 0;
-  let queue = null;
-
-  // 兼容单配置对象传参与传统多参数传参
-  if (input && typeof input === 'object' && ('text' in input || 'wpm' in input || 'queue' in input)) {
-    text = input.text || '';
-    if (input.wpm !== undefined) configWpm = input.wpm;
-    if (input.numberMode !== undefined) configNumberMode = input.numberMode;
-    if (input.enableMarkers !== undefined) enableMarkers = Boolean(input.enableMarkers);
-    if (input.prefixMarker !== undefined) prefixMarker = String(input.prefixMarker || '');
-    if (input.suffixMarker !== undefined) suffixMarker = String(input.suffixMarker || '');
-    if (input.startIndex !== undefined) startIndex = Math.max(0, Number(input.startIndex) || 0);
-    if (Array.isArray(input.queue)) queue = input.queue;
-  } else {
-    text = typeof input === 'string' ? input : (input && typeof input.text === 'string' ? input.text : '');
-    if (options && typeof options === 'object') {
-      if (options.enableMarkers !== undefined) enableMarkers = Boolean(options.enableMarkers);
-      if (options.prefixMarker !== undefined) prefixMarker = String(options.prefixMarker || '');
-      if (options.suffixMarker !== undefined) suffixMarker = String(options.suffixMarker || '');
-      if (options.startIndex !== undefined) startIndex = Math.max(0, Number(options.startIndex) || 0);
-      if (Array.isArray(options.queue)) queue = options.queue;
-    }
-  }
+export function generateTargetTimeline(params) {
+  const cfg = params && typeof params === 'object' ? params : {};
+  const text = cfg.text || '';
+  const configWpm = cfg.wpm !== undefined ? cfg.wpm : MORSE_AUDIO_CONFIG.WPM.DEFAULT;
+  const configNumberMode = cfg.numberMode !== undefined ? cfg.numberMode : 'long';
+  const enableMarkers = Boolean(cfg.enableMarkers);
+  const prefixMarker = cfg.prefixMarker !== undefined ? String(cfg.prefixMarker || '') : '';
+  const suffixMarker = cfg.suffixMarker !== undefined ? String(cfg.suffixMarker || '') : '';
+  const startIndex = cfg.startIndex !== undefined ? Math.max(0, Number(cfg.startIndex) || 0) : 0;
+  const queue = Array.isArray(cfg.queue) ? cfg.queue : null;
 
   const unitMs = calculateUnitDuration(configWpm);
 
@@ -165,37 +153,19 @@ export function generateTargetTimeline(input, wpm = 20, numberMode = 'long', opt
     };
   }
 
-  // 1. 构建全序列 Tokens (100% 严格对齐 audioPlayer._buildQueue 的排队顺序与索引)
-  const allTokens = [];
-
-  // 前置起止符 (仅在从头播放 startIndex === 0 时追加)
+  // 1. 构建全序列 Tokens (严格对齐 audioPlayer._buildQueue 的排队顺序与索引)
   let prefixStart = -1;
   let prefixEnd = -1;
-  if (startIndex === 0 && enableMarkers && prefixMarker && prefixMarker.trim()) {
-    const pTokens = textToMorseTokens(prefixMarker.trim(), configNumberMode);
-    for (const tok of pTokens) {
-      allTokens.push({ ...tok, tokenType: 'prefix', markerText: prefixMarker.trim() });
-    }
-    allTokens.push({ char: ' ', code: null, tokenType: 'prefix_gap' });
-  }
-
-  // 正文 Tokens (严格保留其在原始 text 中的 index，支持 startIndex 切割对齐)
-  const bodyTokens = textToMorseTokens(text || '', configNumberMode);
-  for (const tok of bodyTokens) {
-    if (startIndex > 0 && tok.index < startIndex) continue;
-    allTokens.push({ ...tok, tokenType: 'body', rawIndex: tok.index });
-  }
-
-  // 后置起止符
-  if (enableMarkers && suffixMarker && suffixMarker.trim()) {
-    allTokens.push({ char: ' ', code: null, tokenType: 'suffix_gap' });
-    const sTokens = textToMorseTokens(suffixMarker.trim(), configNumberMode);
-    for (const tok of sTokens) {
-      allTokens.push({ ...tok, tokenType: 'suffix', markerText: suffixMarker.trim() });
-    }
-  }
-
-  const playbackTokens = normalizeMorseTokenGaps(allTokens);
+  const { normalizedQueue: playbackTokens } = buildMarkerAwareTokenQueue({
+    text,
+    numberMode: configNumberMode,
+    enableMarkers,
+    prefixMarker,
+    suffixMarker,
+    startIndex,
+    dedupeMarkers: false,
+    includeMarkerMeta: true
+  });
   const pulses = [];
   const gaps = [];
   const tokenAnchorMap = {}; // rawIndex -> { start, end, char }
@@ -360,28 +330,15 @@ export function extractUserPulsesAndGaps(rawEvents = [], sessionStartTime = 0) {
  * @param {number} params.sessionStartTime - 会话起始时间戳
  * @returns {object} 完整分析报告
  */
-export function analyzeSession(arg1, arg2 = [], arg3 = 0) {
-  let targetTimeline = null;
-  let userEvents = [];
-  let sessionStartTime = 0;
-
-  // 1. 兼容单对象参数传参 { targetTimeline, userEvents, sessionStartTime }
-  if (arg1 && typeof arg1 === 'object' && ('targetTimeline' in arg1 || 'userEvents' in arg1)) {
-    targetTimeline = arg1.targetTimeline || null;
-    userEvents = Array.isArray(arg1.userEvents) ? arg1.userEvents : [];
-    sessionStartTime = Number(arg1.sessionStartTime) || 0;
-  } 
-  // 2. 兼容三位置参数传参 (targetTimeline, userEvents, sessionStartTime)
-  else {
-    targetTimeline = arg1 || null;
-    userEvents = Array.isArray(arg2) ? arg2 : [];
-    sessionStartTime = Number(arg3) || 0;
-  }
+export function analyzeSession(params) {
+  const cfg = params && typeof params === 'object' ? params : {};
+  const targetTimeline = cfg.targetTimeline || null;
+  const userEvents = Array.isArray(cfg.userEvents) ? cfg.userEvents : [];
+  const sessionStartTime = Number(cfg.sessionStartTime) || 0;
 
   const safeTimeline = targetTimeline || { unitMs: 60, pulses: [], gaps: [], totalDuration: 0 };
   const unitMs = Number(safeTimeline.unitMs) || 60;
   const targetPulses = Array.isArray(safeTimeline.pulses) ? safeTimeline.pulses : [];
-  const _targetGaps = Array.isArray(safeTimeline.gaps) ? safeTimeline.gaps : [];
   const { pulses: userPulses, gaps: userGaps } = extractUserPulsesAndGaps(userEvents, sessionStartTime);
 
   // 如果用户完全没有按键或目标为空，保证返回结构与正常路径字段完全对齐

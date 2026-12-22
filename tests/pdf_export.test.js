@@ -1,11 +1,12 @@
+import { test } from 'node:test';
 import { generateTelegramPdf } from '../src/utils/pdfHelper.js';
 
-export function testPdfExport() {
+export async function testPdfExport() {
   console.log('--- Running PDF Export Vector Generation Unit Tests ---');
 
   // Test 1: Single page 100 groups
   const sampleGroups = Array.from({ length: 100 }, (_, i) => `A${i}BC`.slice(0, 4));
-  const pdfBytes = generateTelegramPdf({
+  const pdfBytes = await generateTelegramPdf({
     pages: [sampleGroups],
     title: 'Test Telegram Sheet'
   });
@@ -25,7 +26,7 @@ export function testPdfExport() {
   // Test 2: Multi-page (5 pages) with progress callback
   let progressCount = 0;
   const multiPages = Array.from({ length: 5 }, () => sampleGroups);
-  const multiPdfBytes = generateTelegramPdf({
+  const multiPdfBytes = await generateTelegramPdf({
     pages: multiPages,
     title: 'Multi-page Sheet',
     onProgress: () => {
@@ -44,3 +45,5 @@ export function testPdfExport() {
   console.log(`✓ Generated valid 5-page PDF with progress callback (Size: ${multiPdfBytes.length} bytes)`);
   console.log('All PDF Export tests passed successfully!');
 }
+
+test('PDF vector export generation', testPdfExport);

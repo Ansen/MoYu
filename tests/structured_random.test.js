@@ -1,3 +1,4 @@
+import { test } from 'node:test';
 import { generateStructuredRandomContent, GENERATOR_MODE } from '../src/utils/morse/structuredRandom.js';
 
 export function testStructuredRandom() {
@@ -409,3 +410,5 @@ export function testStructuredRandom() {
 
   console.log('All Upgraded Random Generator tests passed successfully!\n');
 }
+
+test('Structured random telegram generator', testStructuredRandom);

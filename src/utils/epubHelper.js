@@ -1,3 +1,5 @@
+import { runConcurrent } from './runtime.js';
+
 /**
  * EPUB 章节电子书排版与解析助手
  * 专注于轻量流式排版、自适应屏幕阅读、章节提取与摩尔斯报文起止符规范
@@ -229,38 +231,19 @@ export async function extractEpubChapters(
     }
 
     const chapters = new Array(tasks.length);
-    const workerCount = Math.min(maxConcurrency, tasks.length);
     const boundLoad = book.load.bind(book);
-    let nextTaskIndex = 0;
-    let firstError = null;
 
-    const workers = Array.from({ length: workerCount }, async () => {
-      while (true) {
-        if (firstError) break;
-        const taskIndex = nextTaskIndex++;
-        if (taskIndex >= tasks.length) break;
-
-        const { idx, section, label } = tasks[taskIndex];
-        try {
-          const doc = await section.load(boundLoad);
-          const text = extractTextFromEpubDoc(doc, label);
-          chapters[taskIndex] = { index: idx, label, text };
-        } catch (err) {
-          if (!firstError) firstError = err;
-          break;
-        } finally {
-          if (typeof section.unload === 'function') {
-            try { section.unload(); } catch {}
-          }
+    await runConcurrent(tasks, maxConcurrency, async ({ idx, section, label }, taskIndex) => {
+      try {
+        const doc = await section.load(boundLoad);
+        const text = extractTextFromEpubDoc(doc, label);
+        chapters[taskIndex] = { index: idx, label, text };
+      } finally {
+        if (typeof section.unload === 'function') {
+          try { section.unload(); } catch {}
         }
       }
     });
-
-    await Promise.all(workers);
-
-    if (firstError) {
-      throw firstError;
-    }
 
     return chapters;
   } finally {

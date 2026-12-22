@@ -168,20 +168,9 @@ fn find_ch552g_port() -> Option<MatchedSerialPort> {
 }
 
 /// 检查指定端口在系统中是否仍然存在（用于辅助检测热拔出）
-#[allow(dead_code)]
+#[cfg(target_os = "linux")]
 fn port_still_exists(port_name: &str) -> bool {
-    #[cfg(target_os = "linux")]
-    {
-        return std::path::Path::new(port_name).exists();
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    {
-        if let Ok(ports) = serialport::available_ports() {
-            return ports.iter().any(|p| p.port_name == port_name);
-        }
-        true
-    }
+    std::path::Path::new(port_name).exists()
 }
 
 /// 启动后台常驻 CH552G 串口热插拔探测与低延迟字节流读取线程

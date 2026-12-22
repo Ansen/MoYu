@@ -20,16 +20,11 @@ import { useI18n } from '../../i18n';
 
 const KeyIndicatorButton = React.memo(function KeyIndicatorButton({
   subscribeKeyState = null,
-  fallbackIsKeyDown = false,
-  fallbackPressDuration = 0,
   onManualDown,
   onManualUp,
   t
 }) {
-  const [keyState, setKeyState] = useState({
-    isKeyDown: fallbackIsKeyDown,
-    pressDuration: fallbackPressDuration
-  });
+  const [keyState, setKeyState] = useState({ isKeyDown: false, pressDuration: 0 });
 
   useEffect(() => {
     if (!subscribeKeyState) return undefined;
@@ -42,8 +37,8 @@ const KeyIndicatorButton = React.memo(function KeyIndicatorButton({
     });
   }, [subscribeKeyState]);
 
-  const activeIsKeyDown = subscribeKeyState ? keyState.isKeyDown : fallbackIsKeyDown;
-  const activePressDuration = subscribeKeyState ? keyState.pressDuration : fallbackPressDuration;
+  const activeIsKeyDown = keyState.isKeyDown;
+  const activePressDuration = keyState.pressDuration;
 
   return (
     <div 
@@ -102,14 +97,12 @@ function TrainingScopePanel({
   modeNotice = null,
   onDismissNotice,
   subscribeKeyState = null,
-  isKeyDown = false,
-  pressDuration = 0,
   targetTimeline = [],
-  userEvents = [],
   userEventsRef = null,
   eventsResetVersion = 0,
   currentTime = 0,
   isPlaying = false,
+  isPaused = false,
   isFinished = false,
   onOpenResult,
   onOpenHistory,
@@ -122,8 +115,8 @@ function TrainingScopePanel({
   onManualDown,
   onManualUp
 }) {
-  const { t, lang } = useI18n();
-  const isEn = lang === 'en';
+  const { t, activeLang } = useI18n();
+  const isEn = activeLang === 'en';
 
   return (
     <div className="relative border-t border-line-default bg-surface-chrome/95 backdrop-blur-md shrink-0 transition-all select-none">
@@ -170,8 +163,6 @@ function TrainingScopePanel({
           {/* 电键状态指示灯 (独立轻量子组件订阅，隔离高频打键对整面板的重渲染) */}
           <KeyIndicatorButton
             subscribeKeyState={subscribeKeyState}
-            fallbackIsKeyDown={isKeyDown}
-            fallbackPressDuration={pressDuration}
             onManualDown={onManualDown}
             onManualUp={onManualUp}
             t={t}
@@ -458,11 +449,12 @@ function TrainingScopePanel({
         <div className="px-3 py-1">
           <MorseTimelineCanvas
             targetTimeline={targetTimeline}
-            userEvents={userEvents}
             userEventsRef={userEventsRef}
+            subscribeKeyState={subscribeKeyState}
             eventsResetVersion={eventsResetVersion}
             currentTime={currentTime}
             isPlaying={isPlaying}
+            isPaused={isPaused}
             mode={trainingMode}
             playheadPosition={playheadPosition}
             height={height}

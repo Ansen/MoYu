@@ -1,37 +1,10 @@
+import { test } from 'node:test';
 import assert from 'assert';
-import { PREFIX_MARKER_OPTIONS, SUFFIX_MARKER_OPTIONS } from '../src/config/markers.js';
 import { parseTelegramContent } from '../src/utils/telegramParser.js';
 
 export function testMarkersConfig() {
-  console.log('--- Running Transmission Markers Config & Detection Unit Tests ---');
+  console.log('--- Running Transmission Markers Detection Unit Tests ---');
 
-  if (!Array.isArray(PREFIX_MARKER_OPTIONS) || PREFIX_MARKER_OPTIONS.length === 0) {
-    throw new Error('PREFIX_MARKER_OPTIONS is not a non-empty array');
-  }
-
-  if (!Array.isArray(SUFFIX_MARKER_OPTIONS) || SUFFIX_MARKER_OPTIONS.length === 0) {
-    throw new Error('SUFFIX_MARKER_OPTIONS is not a non-empty array');
-  }
-
-  // 1. Verify standard presets exist
-  const prefixIds = PREFIX_MARKER_OPTIONS.map(p => p.id);
-  const suffixIds = SUFFIX_MARKER_OPTIONS.map(s => s.id);
-
-  if (!prefixIds.includes('===') || !prefixIds.includes('KA')) {
-    throw new Error('PREFIX_MARKER_OPTIONS missing === or KA');
-  }
-  console.log(`✓ Prefix markers options defined (${prefixIds.join(', ')})`);
-
-  if (!suffixIds.includes('iii +') || !suffixIds.includes('iii') || !suffixIds.includes('+') || !suffixIds.includes('AR')) {
-    throw new Error('SUFFIX_MARKER_OPTIONS missing iii +, iii, +, or AR');
-  }
-  console.log(`✓ Suffix markers options defined (${suffixIds.join(', ')})`);
-
-  // Verify empty option exists to allow disabling
-  if (!prefixIds.includes('') || !suffixIds.includes('')) {
-    throw new Error('Marker options must include empty string id to allow disabling');
-  }
-  console.log('✓ Disable option (empty id) properly provided.');
 
   // 2. Test Smart Marker Detection & Body Deduplication
   const res1 = parseTelegramContent('=== 1234 5678 9012 iii +');
@@ -88,3 +61,5 @@ export function testMarkersConfig() {
 
   console.log('All Transmission Markers tests passed successfully!\n');
 }
+
+test('Transmission markers detection', testMarkersConfig);

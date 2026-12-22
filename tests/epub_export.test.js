@@ -1,3 +1,4 @@
+import { test } from 'node:test';
 import { formatEpubChapterHtml } from '../src/utils/epubHelper.js';
 
 export function testEpubExportFormatting() {
@@ -48,3 +49,5 @@ export function testEpubExportFormatting() {
 
   console.log('All EPUB Export Formatting tests passed successfully!\n');
 }
+
+test('EPUB export formatting', testEpubExportFormatting);

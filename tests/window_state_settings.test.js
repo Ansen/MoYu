@@ -1,3 +1,4 @@
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   KEY_REMEMBER_WINDOW_STATE,
@@ -272,3 +273,5 @@ export async function testWindowStateSettings() {
 
   console.log('✅ Window state settings tests passed!\n');
 }
+
+test('Window state settings and monitor', testWindowStateSettings);

@@ -9,20 +9,77 @@ import { parseTelegramContent } from '../utils/telegramParser';
 import TocSidebar from './reader/TocSidebar';
 import { useI18n } from '../i18n';
 import { ALL_FONTS, getDefaultFontId } from '../config/fonts';
+import { MORSE_AUDIO_CONFIG, clampWpm, clampFreq, clampFontSize } from '../config/morseAudio';
 import FollowTrainingModule from './training/FollowTrainingModule';
 import { exportMorseAudio } from '../services/audioExportService';
 
-export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter, onRegenerate, loadGeneratedContent, isTraining: initialTraining }) {
+function readNumericPref(key, clamp, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null || raw === '') return fallback;
+    return clamp(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter, onRegenerate, loadGeneratedContent }) {
   const { t } = useI18n();
   const engineRef = useRef(null);
-  
+
   const parsedTelegram = useMemo(() => {
     return parseTelegramContent(bookData?.data || '');
   }, [bookData?.data]);
-  
+
   const isGridEligible = parsedTelegram.isGridEligible;
-  
-  // 接入企业级音频播放中枢 (SSOT 响应式状态与控制)
+  const currentChapterText = parsedTelegram.cleanText || bookData?.data || '';
+
+  // 由 bookData 直接派生目录与分页标签，避免子组件桥接和 render 期读取 ref
+  const toc = useMemo(() => {
+    if (bookData?.type === 'epub') {
+      const currentChIdx = bookData.currentChapterIndex !== undefined ? bookData.currentChapterIndex : 0;
+      const parsed = (bookData.toc || []).map((item, idx) => {
+        const itemIndex = item.index !== undefined ? item.index : idx;
+        return {
+          id: item.id !== undefined ? item.id : idx,
+          label: item.label,
+          index: itemIndex,
+          href: item.href,
+          isActive: itemIndex === currentChIdx
+        };
+      });
+      if (parsed.length > 0 && !parsed.some((item) => item.isActive)) {
+        const fallbackIdx = Math.min(Math.max(0, currentChIdx), parsed.length - 1);
+        parsed[fallbackIdx].isActive = true;
+      }
+      return parsed;
+    }
+    if (bookData?.siblings && bookData.siblings.length > 0) {
+      const currentSibIdx = bookData.currentIndex !== undefined ? bookData.currentIndex : 0;
+      return bookData.siblings.map((sib, idx) => ({
+        id: idx,
+        label: sib.name,
+        index: idx,
+        isActive: idx === currentSibIdx
+      }));
+    }
+    return [];
+  }, [bookData]);
+
+  const paginationLabel = useMemo(() => {
+    if (bookData?.type === 'epub') {
+      const total = bookData.toc?.length || 1;
+      return total > 1
+        ? t('reader.chapter.info', { current: (bookData.currentChapterIndex || 0) + 1, total }, `第 ${(bookData.currentChapterIndex || 0) + 1} / ${total} 章`)
+        : '';
+    }
+    const total = bookData?.siblings?.length || 1;
+    return total > 1
+      ? t('reader.file.info', { current: (bookData?.currentIndex || 0) + 1, total }, `文件 ${(bookData?.currentIndex || 0) + 1} / ${total}`)
+      : '';
+  }, [bookData?.type, bookData?.toc?.length, bookData?.currentChapterIndex, bookData?.siblings?.length, bookData?.currentIndex, t]);
+
+  // 接入音频播放中枢 (SSOT 响应式状态与控制)
   const {
     isPlaying,
     isPaused,
@@ -33,56 +90,59 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
     updateConfig: updateAudioConfig
   } = useMorseAudio();
 
-  // 进入播放界面解析文本的同时预热硬件声卡，消除首次发声切音
+  // 进入阅读界面时预热声卡，消除首次发声切音
   useEffect(() => {
     warmUp().catch(() => {});
   }, [warmUp]);
 
-  const [toc, setToc] = useState([]);
   const [isTocOpen, setIsTocOpen] = useState(true);
-  const [currentChapterTitle, setCurrentChapterTitle] = useState('');
-  const [currentChapterText, setCurrentChapterText] = useState('');
 
-  const handleChapterChange = useCallback((title) => {
-    setCurrentChapterTitle(title);
-    setTimeout(() => {
-      if (engineRef.current?.getCurrentText) {
-        setCurrentChapterText(engineRef.current.getCurrentText());
-      }
-    }, 50);
+  // 速度/频率/字号统一引用 MORSE_AUDIO_CONFIG 默认值与范围，优先读取已保存偏好
+  const [baseFontSize, setBaseFontSize] = useState(() =>
+    readNumericPref('pref_base_font_size', clampFontSize, MORSE_AUDIO_CONFIG.FONT_SIZE.DEFAULT)
+  );
+  const [morseSpeed, setMorseSpeed] = useState(() =>
+    readNumericPref('pref_morse_speed', clampWpm, MORSE_AUDIO_CONFIG.WPM.DEFAULT)
+  );
+  const [morseFreq, setMorseFreq] = useState(() =>
+    readNumericPref('pref_morse_freq', clampFreq, MORSE_AUDIO_CONFIG.FREQUENCY.DEFAULT)
+  );
+
+  // 监听设置页保存事件，实时同步默认速度与频率
+  useEffect(() => {
+    const handleSettingsChanged = () => {
+      const nextSpeed = readNumericPref('pref_morse_speed', clampWpm, null);
+      const nextFreq = readNumericPref('pref_morse_freq', clampFreq, null);
+      if (nextSpeed !== null) setMorseSpeed(nextSpeed);
+      if (nextFreq !== null) setMorseFreq(nextFreq);
+    };
+    window.addEventListener('moyu_settings_changed', handleSettingsChanged);
+    return () => window.removeEventListener('moyu_settings_changed', handleSettingsChanged);
   }, []);
-  
-  // Settings
-  const [baseFontSize, setBaseFontSize] = useState(() => Number(localStorage.getItem('pref_base_font_size') || 20)); // px (baseline at 800px width)
-  const [morseSpeed, setMorseSpeed] = useState(() => Number(localStorage.getItem('pref_morse_speed') || 20));
-  const [morseFreq, setMorseFreq] = useState(() => Number(localStorage.getItem('pref_morse_freq')) || 380);
 
-  // 接入独立短波通联干扰仿真引擎 (与主音频完全解耦，QRM 邻频干扰动态提取当前练习正文)
+  // 接入独立短波通联干扰仿真引擎
   const {
     interferenceLevel,
     setInterferenceLevel,
     interferenceModes,
     toggleInterferenceMode
   } = useRadioInterference(isPlaying && !isPaused, morseFreq, bookData?.data);
-  const [numberMode, setNumberMode] = useState(localStorage.getItem('pref_number_mode') || 'long');
-  const [useHarmonics, setUseHarmonics] = useState(localStorage.getItem('pref_use_harmonics') === 'true');
+
+  const [numberMode, setNumberMode] = useState(() => localStorage.getItem('pref_number_mode') || 'long');
+  const [useHarmonics, setUseHarmonics] = useState(() => localStorage.getItem('pref_use_harmonics') === 'true');
   const [viewMode, setViewMode] = useState(() => localStorage.getItem('pref_reader_view_mode') || 'grid');
   const [fontFamily, setFontFamily] = useState(() => {
     const saved = localStorage.getItem('pref_reader_font_family');
-    const valid = ALL_FONTS.map(f => f.id);
-    return valid.includes(saved) ? saved : getDefaultFontId();
+    return ALL_FONTS.some((f) => f.id === saved) ? saved : getDefaultFontId();
   });
   const [enableMarkers, setEnableMarkers] = useState(() => localStorage.getItem('pref_reader_enable_markers') !== 'false');
   const [prefixMarker, setPrefixMarker] = useState(() => localStorage.getItem('pref_reader_prefix_marker') || '===');
   const [suffixMarker, setSuffixMarker] = useState(() => localStorage.getItem('pref_reader_suffix_marker') || 'iii');
   const [showMarkerOverlay, setShowMarkerOverlay] = useState(() => localStorage.getItem('pref_reader_marker_overlay') !== 'false');
-  const [isTraining, setIsTraining] = useState(() => {
-    if (typeof initialTraining === 'boolean') return initialTraining;
-    return localStorage.getItem('pref_reader_follow_training') === 'true';
-  });
+  const [isTraining, setIsTraining] = useState(() => localStorage.getItem('pref_reader_follow_training') === 'true');
 
   const handleToggleTraining = useCallback((val) => {
-    setIsTraining(prev => {
+    setIsTraining((prev) => {
       const next = typeof val === 'boolean' ? val : !prev;
       localStorage.setItem('pref_reader_follow_training', String(next));
       return next;
@@ -101,21 +161,21 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
   }, []);
 
   const handleExportAudio = useCallback(async () => {
-    const textToExport = currentChapterText || bookData?.data || '';
-    if (!textToExport.trim()) return;
+    if (!currentChapterText.trim()) return;
 
     setIsExportingAudio(true);
     setAudioExportSuccess(false);
     try {
+      const exportTitle = (bookData?.type === 'epub' && bookData.currentChapterLabel) || bookData?.name || 'Telegram';
       const ok = await exportMorseAudio({
-        text: textToExport,
+        text: currentChapterText,
         wpm: morseSpeed,
         freq: morseFreq,
         numberMode,
         enableMarkers,
         prefixMarker: enableMarkers ? (prefixMarker || parsedTelegram.startMarker || '') : '',
         suffixMarker: enableMarkers ? (suffixMarker || parsedTelegram.endMarker || '') : '',
-        title: currentChapterTitle || bookData?.name || 'Telegram',
+        title: exportTitle,
         includeLrc: true
       });
       if (ok) {
@@ -130,13 +190,13 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
     } finally {
       setIsExportingAudio(false);
     }
-  }, [currentChapterText, bookData, morseSpeed, morseFreq, numberMode, enableMarkers, prefixMarker, suffixMarker, currentChapterTitle, parsedTelegram]);
+  }, [currentChapterText, bookData?.type, bookData?.currentChapterLabel, bookData?.name, morseSpeed, morseFreq, numberMode, enableMarkers, prefixMarker, suffixMarker, parsedTelegram.startMarker, parsedTelegram.endMarker]);
 
   // 一键弱项字符针对性强化训练
   const handleStartWeakPractice = useCallback((weakChars) => {
     if (!weakChars || weakChars.length === 0) return;
     if (typeof loadGeneratedContent === 'function') {
-      const pool = Array.from(new Set(weakChars)).map(c => String(c).toLowerCase());
+      const pool = Array.from(new Set(weakChars)).map((c) => String(c).toLowerCase());
       loadGeneratedContent({
         mode: 'custom',
         pool,
@@ -161,11 +221,13 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
   });
 
   const handleToggleTextHidden = useCallback((val) => {
-    setIsTextHidden(prev => {
+    setIsTextHidden((prev) => {
       const next = typeof val === 'boolean' ? val : !prev;
       try {
         localStorage.setItem('pref_reader_hide_text', String(next));
-      } catch {}
+      } catch {
+        // 忽略存储配额或权限异常
+      }
       return next;
     });
   }, []);
@@ -178,7 +240,7 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
   }, [stopAudio]);
 
   const prevBookRef = useRef({ data: bookData?.data, name: bookData?.name });
-  // 书籍内容更新（切换书籍、重新生成报底等）时才重置播放状态与高亮
+  // 书籍内容更新时重置播放状态与高亮
   useEffect(() => {
     const prev = prevBookRef.current;
     const hasChanged = prev.data !== bookData?.data || prev.name !== bookData?.name;
@@ -186,36 +248,35 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
 
     if (hasChanged) {
       stopAudio();
-      if (engineRef.current) {
-        engineRef.current.clearHighlight();
-      }
+      engineRef.current?.clearHighlight();
     }
   }, [bookData?.data, bookData?.name, stopAudio]);
 
-  // Update localStorage when audio settings change in quick bar
+  // 音频参数同步与持久化
   useEffect(() => {
-    localStorage.setItem('pref_base_font_size', baseFontSize.toString());
-    localStorage.setItem('pref_morse_speed', morseSpeed);
-    localStorage.setItem('pref_morse_freq', morseFreq);
+    localStorage.setItem('pref_morse_speed', String(morseSpeed));
+    localStorage.setItem('pref_morse_freq', String(morseFreq));
     localStorage.setItem('pref_number_mode', numberMode);
-    localStorage.setItem('pref_use_harmonics', useHarmonics);
-    localStorage.setItem('pref_reader_view_mode', viewMode);
-    localStorage.setItem('pref_reader_font_family', fontFamily);
-    localStorage.setItem('pref_reader_enable_markers', enableMarkers.toString());
-    localStorage.setItem('pref_reader_prefix_marker', prefixMarker);
-    localStorage.setItem('pref_reader_suffix_marker', suffixMarker);
+    localStorage.setItem('pref_use_harmonics', String(useHarmonics));
 
     updateAudioConfig({
       wpm: morseSpeed,
       freq: morseFreq,
-      numberMode: numberMode,
-      useHarmonics: useHarmonics
+      numberMode,
+      useHarmonics
     });
-  }, [baseFontSize, morseSpeed, morseFreq, numberMode, useHarmonics, viewMode, fontFamily, enableMarkers, prefixMarker, suffixMarker, updateAudioConfig]);
+  }, [morseSpeed, morseFreq, numberMode, useHarmonics, updateAudioConfig]);
 
+  // 阅读显示偏好持久化
   useEffect(() => {
-    localStorage.setItem('pref_reader_marker_overlay', showMarkerOverlay.toString());
-  }, [showMarkerOverlay]);
+    localStorage.setItem('pref_base_font_size', String(baseFontSize));
+    localStorage.setItem('pref_reader_view_mode', viewMode);
+    localStorage.setItem('pref_reader_font_family', fontFamily);
+    localStorage.setItem('pref_reader_enable_markers', String(enableMarkers));
+    localStorage.setItem('pref_reader_prefix_marker', prefixMarker);
+    localStorage.setItem('pref_reader_suffix_marker', suffixMarker);
+    localStorage.setItem('pref_reader_marker_overlay', String(showMarkerOverlay));
+  }, [baseFontSize, viewMode, fontFamily, enableMarkers, prefixMarker, suffixMarker, showMarkerOverlay]);
 
   const totalCharCount = useMemo(() => {
     return parsedTelegram.cleanText
@@ -223,13 +284,12 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
       : (bookData.data?.length || 0);
   }, [parsedTelegram.cleanText, bookData.data]);
 
-  // 统一播放/暂停控制：直接委托给中枢的自适应 toggle，杜绝业务层推演状态
   const togglePlay = useCallback(async () => {
-    // 关键：在用户原生手势同步第一行唤醒底层 AudioContext，获取操作系统授权
+    // 关键：在用户手势同步首行唤醒底层 AudioContext
     warmUp().catch(() => {});
 
-    if (isPlaying && !isPaused && engineRef.current) {
-      engineRef.current.saveProgress();
+    if (isPlaying && !isPaused) {
+      engineRef.current?.saveProgress();
     }
 
     const effectivePrefix = enableMarkers ? (prefixMarker || parsedTelegram.startMarker || '') : '';
@@ -241,54 +301,61 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
     }, {
       wpm: morseSpeed,
       freq: morseFreq,
-      numberMode: numberMode,
-      useHarmonics: useHarmonics,
-      enableMarkers: enableMarkers,
+      numberMode,
+      useHarmonics,
+      enableMarkers,
       prefixMarker: effectivePrefix,
       suffixMarker: effectiveSuffix,
       onCharPlay: (token) => {
-        if (engineRef.current) engineRef.current.highlightToken(token);
+        engineRef.current?.highlightToken(token);
       },
       onComplete: () => {
-        if (engineRef.current) engineRef.current.clearHighlight();
+        engineRef.current?.clearHighlight();
       }
     });
-  }, [warmUp, toggleAudio, isPlaying, isPaused, morseSpeed, morseFreq, numberMode, useHarmonics, enableMarkers, prefixMarker, suffixMarker, parsedTelegram]);
+  }, [warmUp, toggleAudio, isPlaying, isPaused, morseSpeed, morseFreq, numberMode, useHarmonics, enableMarkers, prefixMarker, suffixMarker, parsedTelegram.startMarker, parsedTelegram.endMarker]);
 
   const stopPlay = useCallback(() => {
     stopAudio();
-    if (engineRef.current) {
-      engineRef.current.clearHighlight();
-      engineRef.current.saveProgress();
-    }
+    engineRef.current?.clearHighlight();
+    engineRef.current?.saveProgress();
   }, [stopAudio]);
 
   const handleClose = useCallback(() => {
     stopPlay();
-    if (engineRef.current) {
-      engineRef.current.saveProgress();
-    }
+    engineRef.current?.saveProgress();
     onClose();
   }, [stopPlay, onClose]);
 
   const handleTocClick = useCallback((item) => {
     stopPlay();
-    if (engineRef.current) {
-      engineRef.current.jumpTo(item);
+    if (bookData?.type === 'epub' && jumpToChapter) {
+      jumpToChapter(item.index !== undefined ? item.index : item.href);
+    } else if (jumpToSibling) {
+      jumpToSibling(item.index);
     }
-  }, [stopPlay]);
+  }, [stopPlay, bookData?.type, jumpToChapter, jumpToSibling]);
 
   const handlePrev = useCallback(() => {
     stopPlay();
-    if (engineRef.current) engineRef.current.prevPage();
-  }, [stopPlay]);
+    if (bookData?.type === 'epub' && jumpToChapter) {
+      if (bookData.currentChapterIndex > 0) jumpToChapter(bookData.currentChapterIndex - 1);
+    } else if (jumpToSibling && bookData?.currentIndex > 0) {
+      jumpToSibling(bookData.currentIndex - 1);
+    }
+  }, [stopPlay, bookData?.type, bookData?.currentChapterIndex, bookData?.currentIndex, jumpToChapter, jumpToSibling]);
 
   const handleNext = useCallback(() => {
     stopPlay();
-    if (engineRef.current) engineRef.current.nextPage();
-  }, [stopPlay]);
+    if (bookData?.type === 'epub' && jumpToChapter) {
+      const total = bookData.toc?.length || 0;
+      if (bookData.currentChapterIndex < total - 1) jumpToChapter(bookData.currentChapterIndex + 1);
+    } else if (jumpToSibling && bookData?.siblings && bookData.currentIndex < bookData.siblings.length - 1) {
+      jumpToSibling(bookData.currentIndex + 1);
+    }
+  }, [stopPlay, bookData?.type, bookData?.currentChapterIndex, bookData?.toc?.length, bookData?.currentIndex, bookData?.siblings, jumpToChapter, jumpToSibling]);
 
-  // 全局键盘快捷键（保护已聚焦的交互控件与组合键，避免空格/单字符键误触发）
+  // 全局键盘快捷键（保护已聚焦的交互控件与组合键）
   useEffect(() => {
     const isInteractiveTarget = (target) => {
       if (!target || typeof target.closest !== 'function') return false;
@@ -303,9 +370,6 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
     const handleKeyDown = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (isInteractiveTarget(e.target)) return;
-      try {
-        if (localStorage.getItem('moyu_disable_char_shortcuts') === '1') return;
-      } catch {}
 
       if (e.key === 'h' || e.key === 'H') {
         e.preventDefault();
@@ -318,22 +382,17 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
           e.preventDefault();
           togglePlay();
         }
-      } else {
-        if (e.code === 'Space') {
-          e.preventDefault();
-          togglePlay();
-        }
+      } else if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlay();
       }
 
-      // 训练模式下方向键由跟发模块作为自动键点/划独占，禁止同时触发翻页并打断播放
+      // 训练模式下方向键由跟发模块作为自动键点/划独占
       if (!isTraining && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         e.preventDefault();
         if (!e.repeat) {
-          if (e.key === 'ArrowLeft') {
-            handlePrev();
-          } else {
-            handleNext();
-          }
+          if (e.key === 'ArrowLeft') handlePrev();
+          else handleNext();
         }
       }
     };
@@ -342,70 +401,95 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isTraining, togglePlay, handlePrev, handleNext, handleToggleTextHidden]);
 
-  const paginationLabel = engineRef.current ? engineRef.current.getPaginationLabel() : '';
+  const hasMultiPage = (bookData.type === 'epub' && bookData.toc && bookData.toc.length > 1) ||
+    (bookData.siblings && bookData.siblings.length > 1);
+  const hasToc = Boolean(bookData.isFolder || hasMultiPage);
+  const canGoPrev = bookData.type === 'epub' ? (bookData.currentChapterIndex > 0) : (bookData.currentIndex > 0);
+  const canGoNext = bookData.type === 'epub'
+    ? ((bookData.currentChapterIndex || 0) < (bookData.toc?.length || 1) - 1)
+    : (bookData.currentIndex < (bookData.siblings?.length || 1) - 1);
+
+  const headerPlayback = useMemo(() => ({
+    isPlaying,
+    isPaused,
+    isTraining,
+    togglePlay,
+    stopPlay,
+    setIsTraining: handleToggleTraining
+  }), [isPlaying, isPaused, isTraining, togglePlay, stopPlay, handleToggleTraining]);
+
+  const headerAudio = useMemo(() => ({
+    morseSpeed,
+    setMorseSpeed,
+    morseFreq,
+    setMorseFreq,
+    numberMode,
+    setNumberMode,
+    useHarmonics,
+    setUseHarmonics
+  }), [morseSpeed, morseFreq, numberMode, useHarmonics]);
+
+  const headerDisplay = useMemo(() => ({
+    baseFontSize,
+    setBaseFontSize,
+    viewMode,
+    setViewMode,
+    fontFamily,
+    setFontFamily,
+    isGridEligible,
+    isTextHidden,
+    setIsTextHidden: handleToggleTextHidden
+  }), [baseFontSize, viewMode, fontFamily, isGridEligible, isTextHidden, handleToggleTextHidden]);
+
+  const headerMarkers = useMemo(() => ({
+    enableMarkers,
+    setEnableMarkers,
+    prefixMarker,
+    setPrefixMarker,
+    suffixMarker,
+    setSuffixMarker,
+    showMarkerOverlay,
+    setShowMarkerOverlay
+  }), [enableMarkers, prefixMarker, suffixMarker, showMarkerOverlay]);
+
+  const headerInterference = useMemo(() => ({
+    level: interferenceLevel,
+    setLevel: setInterferenceLevel,
+    modes: interferenceModes,
+    toggleMode: toggleInterferenceMode
+  }), [interferenceLevel, setInterferenceLevel, interferenceModes, toggleInterferenceMode]);
+
+  const headerActions = useMemo(() => ({
+    handleClose,
+    isTocOpen,
+    setIsTocOpen,
+    hasToc,
+    isFolder: Boolean(bookData.isFolder),
+    onRegenerate: bookData.isGenerated ? onRegenerate : undefined,
+    onExportAudio: handleExportAudio,
+    isExportingAudio,
+    audioExportSuccess
+  }), [handleClose, isTocOpen, hasToc, bookData.isFolder, bookData.isGenerated, onRegenerate, handleExportAudio, isExportingAudio, audioExportSuccess]);
 
   return (
     <div className="fixed top-[33px] inset-x-0 bottom-0 z-40 flex flex-col bg-surface-subtle text-ink-base select-none">
-      {/* Dynamic Unified Header Control Bar */}
-      <ReaderHeader 
-        bookData={bookData}
-        handleClose={handleClose}
-        isTocOpen={isTocOpen}
-        setIsTocOpen={setIsTocOpen}
-        toc={toc}
-        currentChapterTitle={currentChapterTitle}
-        baseFontSize={baseFontSize}
-        setBaseFontSize={setBaseFontSize}
-        morseSpeed={morseSpeed}
-        setMorseSpeed={setMorseSpeed}
-        morseFreq={morseFreq}
-        setMorseFreq={setMorseFreq}
-        numberMode={numberMode}
-        setNumberMode={setNumberMode}
-        useHarmonics={useHarmonics}
-        setUseHarmonics={setUseHarmonics}
-        viewMode={viewMode}
-        setViewMode={setViewMode}
-        fontFamily={fontFamily}
-        setFontFamily={setFontFamily}
-        isGridEligible={isGridEligible}
-        enableMarkers={enableMarkers}
-        setEnableMarkers={setEnableMarkers}
-        prefixMarker={prefixMarker}
-        setPrefixMarker={setPrefixMarker}
-        suffixMarker={suffixMarker}
-        setSuffixMarker={setSuffixMarker}
-        showMarkerOverlay={showMarkerOverlay}
-        setShowMarkerOverlay={setShowMarkerOverlay}
-        isPlaying={isPlaying}
-        isPaused={isPaused}
-        togglePlay={togglePlay}
-        stopPlay={stopPlay}
-        onRegenerate={bookData.isGenerated ? onRegenerate : undefined}
-        onExportAudio={handleExportAudio}
-        isExportingAudio={isExportingAudio}
-        audioExportSuccess={audioExportSuccess}
-        interferenceLevel={interferenceLevel}
-        setInterferenceLevel={setInterferenceLevel}
-        interferenceModes={interferenceModes}
-        toggleInterferenceMode={toggleInterferenceMode}
-        isTraining={isTraining}
-        setIsTraining={handleToggleTraining}
-        isTextHidden={isTextHidden}
-        setIsTextHidden={handleToggleTextHidden}
+      <ReaderHeader
+        playback={headerPlayback}
+        audio={headerAudio}
+        display={headerDisplay}
+        markers={headerMarkers}
+        interference={headerInterference}
+        actions={headerActions}
       />
 
       {/* Main Content Area */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* Collapsible Sidebar TOC Panel */}
-        {((bookData.type === 'epub' && toc.length > 0) || (bookData.siblings && bookData.siblings.length > 0)) && (
-          <TocSidebar 
+        {toc.length > 0 && (
+          <TocSidebar
             isOpen={isTocOpen}
-            onClose={() => setIsTocOpen(false)}
             toc={toc}
             bookType={bookData.type}
             onTocClick={handleTocClick}
-            onItemClick={handleTocClick}
           />
         )}
 
@@ -413,20 +497,16 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
         <div className="flex-1 flex flex-col min-w-0 bg-surface-app relative overflow-hidden">
           <div className="flex-1 relative">
             <div className={`absolute inset-0 transition-opacity duration-200 ${isTextHidden ? 'invisible pointer-events-none opacity-0 select-none' : 'visible opacity-100'}`}>
-              <TxtEngine 
+              <TxtEngine
                 ref={engineRef}
                 bookData={bookData}
+                parsedTelegram={parsedTelegram}
                 fontSize={baseFontSize}
                 fontFamily={fontFamily}
                 viewMode={viewMode}
-                jumpToSibling={jumpToSibling}
-                jumpToChapter={jumpToChapter}
-                onTocLoaded={setToc}
-                onChapterChange={handleChapterChange}
               />
             </div>
 
-            {/* 报头/报尾轻量半透明进度浮层 (默认开启，可在更多中关闭) */}
             <MarkerProgressOverlay
               activeMarker={activeMarker}
               isPaused={isPaused}
@@ -434,9 +514,9 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
             />
           </div>
 
-          {/* 跟发训练独立自闭环模块 (最小改动，未来合并直接调用) */}
+          {/* 跟发训练独立自闭环模块 */}
           {isTraining && (
-            <FollowTrainingModule 
+            <FollowTrainingModule
               isPlaying={isPlaying}
               isPaused={isPaused}
               bookData={bookData}
@@ -447,11 +527,10 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
               enableMarkers={enableMarkers}
               prefixMarker={enableMarkers ? (prefixMarker || parsedTelegram.startMarker || '') : ''}
               suffixMarker={enableMarkers ? (suffixMarker || parsedTelegram.endMarker || '') : ''}
-              onStopRequest={stopPlay}
               onStartWeakPractice={handleStartWeakPractice}
             />
           )}
-          
+
           {/* Bottom Unified Status Bar */}
           <div className="h-11 border-t border-line-default bg-surface-chrome/95 backdrop-blur px-4 flex items-center justify-between shrink-0 select-none text-[13px] text-ink-secondary">
             {/* Left Section: Document Type / Active Marker Pulse Capsule */}
@@ -499,15 +578,14 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
               )}
             </div>
 
-            {/* Center Section: Pagination Controls for Multi-Page OR Total Stats for Single-Page */}
-            {((bookData.type === 'epub' && bookData.toc && bookData.toc.length > 1) ||
-              (bookData.siblings && bookData.siblings.length > 1)) ? (
+            {/* Center Section: Pagination Controls or Total Char Stats */}
+            {hasMultiPage ? (
               <div className="flex items-center gap-3 shrink-0">
-                <button 
+                <button
                   onClick={handlePrev}
-                  disabled={bookData.type === 'epub' ? (bookData.currentChapterIndex <= 0) : (bookData.currentIndex <= 0)}
+                  disabled={!canGoPrev}
                   className={`h-8 px-3.5 rounded-lg flex items-center gap-1.5 transition-colors text-[13px] font-medium ${
-                    (bookData.type === 'epub' ? (bookData.currentChapterIndex > 0) : (bookData.currentIndex > 0))
+                    canGoPrev
                       ? 'hover:bg-surface-hover text-ink-base active:scale-95 cursor-pointer'
                       : 'opacity-30 cursor-not-allowed text-ink-muted'
                   }`}
@@ -521,17 +599,11 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
                   </span>
                 )}
 
-                <button 
+                <button
                   onClick={handleNext}
-                  disabled={
-                    bookData.type === 'epub'
-                      ? ((bookData.currentChapterIndex || 0) >= (bookData.toc?.length || 1) - 1)
-                      : (bookData.currentIndex >= (bookData.siblings?.length || 1) - 1)
-                  }
+                  disabled={!canGoNext}
                   className={`h-8 px-3.5 rounded-lg flex items-center gap-1.5 transition-colors text-[13px] font-medium ${
-                    (bookData.type === 'epub'
-                      ? ((bookData.currentChapterIndex || 0) < (bookData.toc?.length || 1) - 1)
-                      : (bookData.currentIndex < (bookData.siblings?.length || 1) - 1))
+                    canGoNext
                       ? 'hover:bg-surface-hover text-ink-base active:scale-95 cursor-pointer'
                       : 'opacity-30 cursor-not-allowed text-ink-muted'
                   }`}
@@ -559,8 +631,7 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
                     <span>{isPlaying && !isPaused ? t('reader.pause') : isPaused ? t('reader.resume') : (t('training.start') || '开始')}</span>
                   </span>
                 </>
-              ) : ((bookData.type === 'epub' && bookData.toc && bookData.toc.length > 1) ||
-                (bookData.siblings && bookData.siblings.length > 1)) ? (
+              ) : hasMultiPage ? (
                 <>
                   <span className="flex items-center gap-1.5">
                     <kbd className="px-2 py-0.5 rounded bg-surface-muted text-[11.5px] font-mono text-ink-base border border-line-strong shadow-2xs">← / →</kbd>
@@ -581,7 +652,6 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
             </div>
           </div>
         </div>
-
       </div>
     </div>
   );

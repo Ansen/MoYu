@@ -1,3 +1,4 @@
+import { test } from 'node:test';
 import { ALL_FONTS, getPlatform, getAvailableFonts, getDefaultFontId, getFontFamilyCss } from '../src/config/fonts.js';
 
 export function testFontOptions() {
@@ -58,3 +59,5 @@ export function testFontOptions() {
 
   console.log('All Platform-Specific Font tests passed successfully!\n');
 }
+
+test('Platform font availability', testFontOptions);

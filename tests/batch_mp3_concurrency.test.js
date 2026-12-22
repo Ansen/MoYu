@@ -1,3 +1,4 @@
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { exportMorseMp3File } from '../src/services/audioExportService.js';
 import {
@@ -595,3 +596,5 @@ export async function testBatchMp3Concurrency() {
   await testBenchmarkSpeedup();
   console.log('✓ All Batch MP3 bounded concurrency, cancellation, and benchmark tests passed!\n');
 }
+
+test('Batch MP3 bounded concurrency', testBatchMp3Concurrency);

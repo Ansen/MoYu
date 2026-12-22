@@ -375,71 +375,43 @@ class RadioInterferenceEngine {
     const t = (Date.now() - this.startTime) / 1000;
 
     // 1. 主音强度随干扰度显著压低 (信噪比动态衰减：100% 干扰时主音基准仅剩 ~10%，极其微弱)
-    if (audioPlayer.masterGain && audioPlayer.audioContext) {
-      const baseGain = Math.min(Math.max((audioPlayer.volume !== undefined ? audioPlayer.volume : 100) / 100, 0), 1);
-      
-      // 主音基准衰减：0% 干扰 -> 100% 主音；50% 干扰 -> 55% 主音；100% 干扰 -> 10% 主音 (极其微弱)
-      const signalAttenuation = Math.max(0.08, 1 - (this.level / 100) * 0.90);
+    // 主音基准衰减：0% 干扰 -> 100% 主音；50% 干扰 -> 55% 主音；100% 干扰 -> 10% 主音 (极其微弱)
+    const signalAttenuation = Math.max(0.08, 1 - (this.level / 100) * 0.90);
 
-      // QSB 强效增强：电离层起伏 (2.4秒短周期慢浪 + 8.5 rad/s 快颤 flutter)
-      let qsbFactor = 1.0;
-      if (this.modes.qsb) {
-        const slowWave = 0.5 + 0.5 * Math.sin(t * 2.6); // 约 2.4 秒一个显著大起伏
-        const flutter = 0.86 + 0.14 * Math.sin(t * 9.0); // 1.4Hz 电离层快颤
-        // 衰落深度：随 level 提高，波谷下潜达 90%
-        const fadeDepth = 0.35 + (this.level / 100) * 0.60;
-        qsbFactor = Math.max(0.05, 1 - fadeDepth * slowWave) * flutter;
-      }
-
-      const finalSignalGain = Math.max(0.02, baseGain * signalAttenuation * qsbFactor);
-      const now = audioPlayer.audioContext.currentTime;
-      audioPlayer.masterGain.gain.setTargetAtTime(finalSignalGain, now, 0.035);
+    // QSB 强效增强：电离层起伏 (2.4秒短周期慢浪 + 8.5 rad/s 快颤 flutter)
+    let qsbFactor = 1.0;
+    if (this.modes.qsb) {
+      const slowWave = 0.5 + 0.5 * Math.sin(t * 2.6); // 约 2.4 秒一个显著大起伏
+      const flutter = 0.86 + 0.14 * Math.sin(t * 9.0); // 1.4Hz 电离层快颤
+      // 衰落深度：随 level 提高，波谷下潜达 90%
+      const fadeDepth = 0.35 + (this.level / 100) * 0.60;
+      qsbFactor = Math.max(0.05, 1 - fadeDepth * slowWave) * flutter;
     }
 
     // 2. QRH 大跨度频率漂移与变调 (幅度扩大至 300~500Hz，实现 380Hz 漂至 800Hz、700Hz 漂至 200多Hz 的宽幅走频)
-    if (this.modes.qrh && audioPlayer.osc && audioPlayer.audioContext) {
-      const baseFreq = audioPlayer.playbackConfig?.freq || this.centerFreq;
+    const baseFreq = audioPlayer.playbackConfig?.freq || this.centerFreq;
+    let targetFreq = baseFreq;
+    if (this.modes.qrh) {
       // 频漂幅度：100% 强度下最高达到 ±450Hz 宽幅大漂移！
       const maxDrift = (this.level / 100) * 450;
       // 复合老式真空管走频波形 (2.5s 主漂移周期 + 1.1s 副摇摆)
       const wobble = 0.72 * Math.sin(t * 2.5) + 0.28 * Math.sin(t * 1.1);
-      const driftHz = maxDrift * wobble;
       // 安全限制在 100Hz ~ 1300Hz 的正常电码发音频谱内，杜绝超低频哑音或超高频破音
-      const targetFreq = Math.max(100, Math.min(1300, baseFreq + driftHz));
-
-      const now = audioPlayer.audioContext.currentTime;
-      audioPlayer.osc.frequency.setTargetAtTime(targetFreq, now, 0.035);
-    } else if (audioPlayer.osc && audioPlayer.audioContext) {
-      const baseFreq = audioPlayer.playbackConfig?.freq || this.centerFreq;
-      const now = audioPlayer.audioContext.currentTime;
-      audioPlayer.osc.frequency.setTargetAtTime(baseFreq, now, 0.035);
+      targetFreq = Math.max(100, Math.min(1300, baseFreq + maxDrift * wobble));
     }
+
+    audioPlayer.applyExternalModulation({
+      gainMultiplier: signalAttenuation * qsbFactor,
+      freqHz: targetFreq,
+      timeConstant: 0.035
+    });
   }
 
   /**
    * 恢复主播放器的基线值 (音量与频率)
    */
   _restoreAudioPlayerBaselines() {
-    if (audioPlayer.masterGain && audioPlayer.audioContext) {
-      const baseGain = Math.min(Math.max((audioPlayer.volume !== undefined ? audioPlayer.volume : 100) / 100, 0), 1);
-      const now = audioPlayer.audioContext.currentTime;
-      try {
-        audioPlayer.masterGain.gain.cancelScheduledValues(now);
-        audioPlayer.masterGain.gain.setTargetAtTime(baseGain, now, 0.03);
-      } catch {
-        // Ignored
-      }
-    }
-    if (audioPlayer.osc && audioPlayer.audioContext) {
-      const baseFreq = audioPlayer.playbackConfig?.freq || this.centerFreq;
-      const now = audioPlayer.audioContext.currentTime;
-      try {
-        audioPlayer.osc.frequency.cancelScheduledValues(now);
-        audioPlayer.osc.frequency.setTargetAtTime(baseFreq, now, 0.03);
-      } catch {
-        // Ignored
-      }
-    }
+    audioPlayer.resetExternalModulation(this.centerFreq, 0.03);
   }
 
   /**

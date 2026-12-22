@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { translations } from './locales.js';
-import { I18nContext } from './context.js';
+import { I18nContext, translateMessage } from './context.js';
 
 function getInitialLangSetting() {
   try {
@@ -38,25 +38,8 @@ export function I18nProvider({ children }) {
     }
   }, [langSetting]);
 
-  const t = (key, params, fallback) => {
-    const dict = translations[activeLang] || translations['zh'] || {};
-    let str = dict[key];
-    if (str === undefined) {
-      if (typeof params === 'string') {
-        str = params;
-      } else if (typeof fallback === 'string') {
-        str = fallback;
-      } else {
-        str = key;
-      }
-    }
-    if (params && typeof params === 'object') {
-      Object.keys(params).forEach(k => {
-        str = str.replace(new RegExp(`\\{${k}\\}`, 'g'), params[k]);
-      });
-    }
-    return str;
-  };
+  const t = (key, params, fallback) =>
+    translateMessage(translations[activeLang] || translations.zh, key, params, fallback);
 
   return (
     <I18nContext.Provider value={{ t, langSetting, setLangSetting, activeLang }}>

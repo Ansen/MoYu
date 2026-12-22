@@ -8,5 +8,5 @@
     root.style.backgroundColor = isDark ? '#1e1e1e' : '#ffffff';
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', isDark ? '#141414' : '#f8fafc');
-  } catch (e) {}
+  } catch {}
 })();

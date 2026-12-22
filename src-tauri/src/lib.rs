@@ -296,7 +296,6 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_persisted_scope::init())
-        .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             generate_epub,
@@ -353,11 +352,8 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::future::Future;
     use std::path::PathBuf;
-    use std::pin::Pin;
-    use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
-    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     fn make_temp_dir(label: &str) -> PathBuf {
         let ts = SystemTime::now()
@@ -372,17 +368,6 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).unwrap();
         dir
-    }
-
-    fn noop_waker() -> Waker {
-        unsafe fn clone(_: *const ()) -> RawWaker {
-            RawWaker::new(std::ptr::null(), &VTABLE)
-        }
-        unsafe fn wake(_: *const ()) {}
-        unsafe fn wake_by_ref(_: *const ()) {}
-        unsafe fn drop(_: *const ()) {}
-        static VTABLE: RawWakerVTable = RawWakerVTable::new(clone, wake, wake_by_ref, drop);
-        unsafe { Waker::from_raw(RawWaker::new(std::ptr::null(), &VTABLE)) }
     }
 
     fn build_sample_chapters(count: usize) -> Vec<String> {
@@ -454,113 +439,6 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&lrc_path).unwrap(), "[00:00.00]CQ CQ");
         assert_eq!(std::fs::read_to_string(&txt_path).unwrap(), "hello");
         assert!(!bad_path.exists());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// Repeatable before-and-after benchmark measuring caller-thread blocking time for:
-    /// 1) save_reading_progress with simulated 50ms disk latency
-    /// 2) generate_epub with a 150-chapter payload
-    ///
-    /// Run with: `cargo test -- --ignored benchmark_main_thread_blocking --nocapture`
-    #[test]
-    #[ignore]
-    fn benchmark_main_thread_blocking() {
-        let dir = make_temp_dir("benchmark");
-        let progress_path = dir.join(atomic_store::READING_SETTINGS_FILE);
-        let epub_path = dir.join("bench.epub");
-        let simulated_disk_latency = Duration::from_millis(50);
-        let chapters = build_sample_chapters(150);
-
-        // 1. Reading progress: BEFORE (synchronous on caller thread)
-        let sync_progress_start = Instant::now();
-        std::thread::sleep(simulated_disk_latency);
-        atomic_store::write_reading_progress_to_file(
-            &progress_path,
-            "bench_sync",
-            serde_json::json!(1234),
-        )
-        .unwrap();
-        let sync_progress_main_thread = sync_progress_start.elapsed();
-
-        // 1. Reading progress: AFTER (async spawn_blocking dispatch overhead on caller thread)
-        let store = atomic_store::ReadingProgressStore::default();
-        let (async_progress_dispatch, async_progress_total) = tauri::async_runtime::block_on(async {
-            let path_clone = progress_path.clone();
-            let mut fut = Box::pin(store.run_blocking_with_lock(
-                "获取阅读进度写入锁失败",
-                "阅读进度保存任务异常中断",
-                move || {
-                    std::thread::sleep(simulated_disk_latency);
-                    atomic_store::write_reading_progress_to_file(
-                        &path_clone,
-                        "bench_async",
-                        serde_json::json!(5678),
-                    )
-                },
-            ));
-            let waker = noop_waker();
-            let mut cx = Context::from_waker(&waker);
-            let dispatch_start = Instant::now();
-            let first_poll = Pin::as_mut(&mut fut).poll(&mut cx);
-            let dispatch_elapsed = dispatch_start.elapsed();
-            assert!(
-                matches!(first_poll, Poll::Pending),
-                "Expected async save_reading_progress to yield immediately to worker thread"
-            );
-            fut.await.unwrap();
-            (dispatch_elapsed, dispatch_start.elapsed())
-        });
-
-        // 2. EPUB generation: BEFORE (synchronous on caller thread)
-        let sync_epub_start = Instant::now();
-        generate_epub_blocking(
-            "Benchmark Book".to_string(),
-            chapters.clone(),
-            Some(epub_path.to_string_lossy().into_owned()),
-        )
-        .unwrap();
-        let sync_epub_main_thread = sync_epub_start.elapsed();
-
-        // 2. EPUB generation: AFTER (async spawn_blocking dispatch overhead on caller thread)
-        let (async_epub_dispatch, async_epub_total) = tauri::async_runtime::block_on(async {
-            let mut fut = Box::pin(generate_epub_async(
-                "Benchmark Book".to_string(),
-                chapters,
-                Some(epub_path.to_string_lossy().into_owned()),
-            ));
-            let waker = noop_waker();
-            let mut cx = Context::from_waker(&waker);
-            let dispatch_start = Instant::now();
-            let first_poll = Pin::as_mut(&mut fut).poll(&mut cx);
-            let dispatch_elapsed = dispatch_start.elapsed();
-            assert!(
-                matches!(first_poll, Poll::Pending),
-                "Expected async generate_epub to yield immediately to worker thread"
-            );
-            fut.await.unwrap();
-            (dispatch_elapsed, dispatch_start.elapsed())
-        });
-
-        println!(
-            "[benchmark] save_reading_progress (50ms simulated disk latency): before_main_thread={:?}, after_main_thread_dispatch={:?}, after_total={:?}",
-            sync_progress_main_thread, async_progress_dispatch, async_progress_total
-        );
-        println!(
-            "[benchmark] generate_epub (150 chapters): before_main_thread={:?}, after_main_thread_dispatch={:?}, after_total={:?}",
-            sync_epub_main_thread, async_epub_dispatch, async_epub_total
-        );
-
-        assert!(
-            async_progress_dispatch < Duration::from_millis(5),
-            "Expected sub-5ms main-thread dispatch for save_reading_progress, got {:?}",
-            async_progress_dispatch
-        );
-        assert!(
-            async_epub_dispatch < Duration::from_millis(5),
-            "Expected sub-5ms main-thread dispatch for generate_epub, got {:?}",
-            async_epub_dispatch
-        );
-
         let _ = std::fs::remove_dir_all(&dir);
     }
 

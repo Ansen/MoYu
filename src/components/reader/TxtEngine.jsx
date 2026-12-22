@@ -3,10 +3,8 @@ import useHighlighter from './useHighlighter';
 import { saveReadingProgress, loadReadingProgress } from '../../utils/store';
 import { getFontFamilyCss } from '../../config/fonts';
 import { parseTelegramContent } from '../../utils/telegramParser';
-import { useI18n } from '../../i18n';
 
-const TxtEngine = forwardRef(({ bookData, fontSize = 20, fontFamily = 'Cascadia Mono', viewMode = 'grid', onTocLoaded, onChapterChange, jumpToSibling, jumpToChapter }, ref) => {
-  const { t } = useI18n();
+const TxtEngine = forwardRef(({ bookData, parsedTelegram, fontSize = 20, fontFamily = 'Cascadia Mono', viewMode = 'grid' }, ref) => {
   const viewerRef = useRef(null);
   const scrollTimeoutRef = useRef(null);
   const hasLoadedProgressRef = useRef(false);
@@ -35,10 +33,12 @@ const TxtEngine = forwardRef(({ bookData, fontSize = 20, fontFamily = 'Cascadia 
     return true;
   }, []);
 
-  // 解析电报内容：自动剥离报头报尾起止符，获取纯净 10 列表格数据与纯净正文
-  const { rows, cleanText, rawTokens, isGridEligible } = useMemo(() => {
-    return parseTelegramContent(bookData?.data || '');
-  }, [bookData?.data]);
+  // 优先复用父层已解析的电报结构，避免重复正则解析
+  const fallbackParsed = useMemo(
+    () => (parsedTelegram ? null : parseTelegramContent(bookData?.data || '')),
+    [parsedTelegram, bookData?.data]
+  );
+  const { rows, cleanText, rawTokens, isGridEligible } = parsedTelegram || fallbackParsed;
 
   const handleScrollRequest = useCallback((rect) => {
     const container = viewerRef.current;
@@ -114,49 +114,11 @@ const TxtEngine = forwardRef(({ bookData, fontSize = 20, fontFamily = 'Cascadia 
     return { text, nodes };
   }, [textRootRef, textNodesRef]);
 
-  // Setup book data, TOC, initial scroll position, and pre-index DOM nodes
+  // 初始化书籍时重置高亮、恢复阅读进度并预索引文本节点
   useEffect(() => {
     clearHighlight();
     resetHighlightState();
     cachedDataRef.current = { text: '', nodes: [] };
-
-    if (bookData?.type === 'epub') {
-      const currentChIdx = bookData.currentChapterIndex !== undefined ? bookData.currentChapterIndex : 0;
-      const parsedToc = (bookData.toc || []).map((t, idx) => {
-        const itemIndex = t.index !== undefined ? t.index : idx;
-        const isActive = itemIndex === currentChIdx;
-        return {
-          id: t.id !== undefined ? t.id : idx,
-          label: t.label,
-          index: itemIndex,
-          href: t.href,
-          isActive
-        };
-      });
-
-      if (parsedToc.length > 0 && !parsedToc.some(item => item.isActive)) {
-        const fallbackIdx = Math.min(Math.max(0, currentChIdx), parsedToc.length - 1);
-        if (parsedToc[fallbackIdx]) {
-          parsedToc[fallbackIdx].isActive = true;
-        }
-      }
-
-      if (onTocLoaded) onTocLoaded(parsedToc);
-      if (onChapterChange) onChapterChange(bookData.currentChapterLabel || '');
-    } else if (bookData?.siblings && bookData.siblings.length > 0) {
-      const currentSibIdx = bookData.currentIndex !== undefined ? bookData.currentIndex : 0;
-      const parsedToc = bookData.siblings.map((sib, idx) => ({
-        id: idx,
-        label: sib.name,
-        index: idx,
-        isActive: idx === currentSibIdx
-      }));
-      if (onTocLoaded) onTocLoaded(parsedToc);
-      if (onChapterChange) onChapterChange('');
-    } else {
-      if (onTocLoaded) onTocLoaded([]);
-      if (onChapterChange) onChapterChange('');
-    }
 
     let cancelled = false;
     hasLoadedProgressRef.current = false;
@@ -202,7 +164,7 @@ const TxtEngine = forwardRef(({ bookData, fontSize = 20, fontFamily = 'Cascadia 
         restoreFrameRef.current = null;
       }
     };
-  }, [bookData, getProgressKey, onTocLoaded, onChapterChange, clearHighlight, resetHighlightState, extractNodes]);
+  }, [bookData, getProgressKey, clearHighlight, resetHighlightState, extractNodes]);
 
   // 当排版模式发生切换时（如 10列网格 <-> 纯文本视图）：
   // 1. 立即清空旧 DOM 节点引用，防止向卸载的旧 DOM 派发 Range；
@@ -268,11 +230,6 @@ const TxtEngine = forwardRef(({ bookData, fontSize = 20, fontFamily = 'Cascadia 
   }, [flushPendingScroll]);
 
   useImperativeHandle(ref, () => ({
-    getCurrentText: () => {
-      if (cachedDataRef.current?.text) return cachedDataRef.current.text;
-      if (cleanText) return cleanText;
-      return bookData?.data || '';
-    },
     getChapterText: async () => {
       const root = viewerRef.current;
       if (!root) return { text: '', startIndex: 0 };
@@ -314,40 +271,6 @@ const TxtEngine = forwardRef(({ bookData, fontSize = 20, fontFamily = 'Cascadia 
       if (!flushed && hasLoadedProgressRef.current && viewerRef.current) {
         try { saveReadingProgress(getProgressKey(), viewerRef.current.scrollTop); } catch {}
       }
-    },
-    jumpTo: (item) => {
-      if (bookData?.type === 'epub' && jumpToChapter) {
-        jumpToChapter(item.index !== undefined ? item.index : item.href);
-      } else if (jumpToSibling) {
-        jumpToSibling(item.index);
-      }
-    },
-    prevPage: () => {
-      if (bookData?.type === 'epub' && jumpToChapter) {
-        if (bookData.currentChapterIndex > 0) {
-          jumpToChapter(bookData.currentChapterIndex - 1);
-        }
-      } else if (jumpToSibling && bookData?.currentIndex > 0) {
-        jumpToSibling(bookData.currentIndex - 1);
-      }
-    },
-    nextPage: () => {
-      if (bookData?.type === 'epub' && jumpToChapter) {
-        const total = bookData.toc?.length || 0;
-        if (bookData.currentChapterIndex < total - 1) {
-          jumpToChapter(bookData.currentChapterIndex + 1);
-        }
-      } else if (jumpToSibling && bookData?.siblings && bookData.currentIndex < bookData.siblings.length - 1) {
-        jumpToSibling(bookData.currentIndex + 1);
-      }
-    },
-    getPaginationLabel: () => {
-      if (bookData?.type === 'epub') {
-        const total = bookData.toc?.length || 1;
-        return total > 1 ? t('reader.chapter.info', { current: (bookData.currentChapterIndex || 0) + 1, total }, `第 ${(bookData.currentChapterIndex || 0) + 1} / ${total} 章`) : '';
-      }
-      const total = bookData?.siblings?.length || 1;
-      return total > 1 ? t('reader.file.info', { current: (bookData?.currentIndex || 0) + 1, total }, `文件 ${(bookData?.currentIndex || 0) + 1} / ${total}`) : '';
     }
   }));
 

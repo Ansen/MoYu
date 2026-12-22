@@ -1,3 +1,4 @@
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -119,3 +120,5 @@ export function testThemeConfig() {
 
   console.log('All Unified Theme Configuration tests passed successfully!\n');
 }
+
+test('Unified theme configuration and token parity', testThemeConfig);

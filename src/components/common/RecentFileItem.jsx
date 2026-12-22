@@ -1,103 +1,84 @@
 import React from 'react';
-import { Folder, BookOpen, FileText } from 'lucide-react';
+import { Folder, BookOpen, FileText, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 
+/**
+ * 最近打开的文件/文件夹卡片（首页与书库共用单一模板）。
+ */
 export default function RecentFileItem({ item, onClick, onRemove, styleVariant = 'home' }) {
   const { t } = useI18n();
+  const isHome = styleVariant === 'home';
   const isFolder = item.type === 'folder';
-  const isEpub = item.type === 'epub' || (item.name && item.name.toLowerCase().endsWith('.epub')) || (item.path && item.path.toLowerCase().endsWith('.epub'));
+  const isEpub =
+    item.type === 'epub' ||
+    Boolean(item.name && item.name.toLowerCase().endsWith('.epub')) ||
+    Boolean(item.path && item.path.toLowerCase().endsWith('.epub'));
 
-  const getIconInfo = () => {
-    if (isFolder) {
-      return {
-        icon: <Folder size={styleVariant === 'home' ? 22 : 20} strokeWidth={1.8} />,
-        bgClass: 'bg-amber-50 dark:bg-amber-500/10 text-amber-500 dark:text-amber-400'
-      };
-    }
-    if (isEpub) {
-      return {
-        icon: <BookOpen size={styleVariant === 'home' ? 22 : 20} strokeWidth={1.8} />,
-        bgClass: 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-500 dark:text-indigo-400'
-      };
-    }
-    return {
-      icon: <FileText size={styleVariant === 'home' ? 22 : 20} strokeWidth={1.8} />,
-      bgClass: 'bg-blue-50 dark:bg-blue-500/10 text-blue-500 dark:text-blue-400'
-    };
-  };
-
-  const { icon, bgClass } = getIconInfo();
-
-  const getProgressInfo = () => {
-    if (isFolder && typeof item.lastSiblingIndex === 'number') {
-      const rawName = item.lastSiblingName ? item.lastSiblingName.replace(/[\r\n\t]+/g, ' ').trim() : '';
-      const name = rawName || `第 ${item.lastSiblingIndex + 1} 个文件`;
-      return {
-        text: `上次位置：${name}`,
-        full: `上次位置：${name}`
-      };
-    }
-    if (typeof item.lastChapterIndex === 'number') {
-      const rawLabel = item.lastChapterLabel ? item.lastChapterLabel.replace(/[\r\n\t]+/g, ' ').trim() : '';
-      const label = rawLabel || `第 ${item.lastChapterIndex + 1} 章`;
-      return {
-        text: `上次位置：${label}`,
-        full: `上次位置：${label}`
-      };
-    }
-    return { text: item.path, full: item.path };
-  };
-
-  const progressInfo = getProgressInfo();
-  const hasProgress = (isFolder && typeof item.lastSiblingIndex === 'number') || typeof item.lastChapterIndex === 'number';
-  const tooltipText = hasProgress ? `${item.name}\n${progressInfo.full}\n路径: ${item.path}` : `${item.name}\n路径: ${item.path}`;
-
-  if (styleVariant === 'home') {
-    return (
-      <div 
-        onClick={onClick}
-        title={tooltipText}
-        className="group flex items-center gap-3.5 p-3.5 bg-surface-card rounded-xl border border-line-default hover:border-indigo-300 dark:hover:border-indigo-600 hover:bg-surface-hover cursor-pointer transition-all shadow-xs hover:shadow"
-      >
-        <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${bgClass}`}>
-          {icon}
-        </div>
-        <div className="flex-1 min-w-0 overflow-hidden">
-          <h3 className="text-sm font-medium text-ink-primary truncate" title={item.name}>{item.name}</h3>
-          <p className={`text-[11px] truncate mt-0.5 ${hasProgress ? 'text-indigo-500 dark:text-indigo-400 font-medium' : 'text-ink-muted'}`}>
-            {progressInfo.text}
-          </p>
-        </div>
-      </div>
-    );
+  const iconSize = isHome ? 22 : 20;
+  let Icon = FileText;
+  let bgClass = 'bg-blue-50 dark:bg-blue-500/10 text-blue-500 dark:text-blue-400';
+  if (isFolder) {
+    Icon = Folder;
+    bgClass = 'bg-amber-50 dark:bg-amber-500/10 text-amber-500 dark:text-amber-400';
+  } else if (isEpub) {
+    Icon = BookOpen;
+    bgClass = 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-500 dark:text-indigo-400';
   }
 
-  // 'library' variant
+  let progressText = item.path;
+  let hasProgress = false;
+  if (isFolder && typeof item.lastSiblingIndex === 'number') {
+    const rawName = item.lastSiblingName ? item.lastSiblingName.replace(/[\r\n\t]+/g, ' ').trim() : '';
+    const name = rawName || t('recent.fileIndex', { index: item.lastSiblingIndex + 1 });
+    progressText = t('recent.lastPosition', { position: name });
+    hasProgress = true;
+  } else if (typeof item.lastChapterIndex === 'number') {
+    const rawLabel = item.lastChapterLabel ? item.lastChapterLabel.replace(/[\r\n\t]+/g, ' ').trim() : '';
+    const label = rawLabel || t('recent.chapterIndex', { index: item.lastChapterIndex + 1 });
+    progressText = t('recent.lastPosition', { position: label });
+    hasProgress = true;
+  }
+
+  const pathLine = t('recent.path', { path: item.path });
+  const tooltipText = hasProgress ? `${item.name}\n${progressText}\n${pathLine}` : `${item.name}\n${pathLine}`;
+
   return (
-    <div 
+    <div
       onClick={onClick}
       title={tooltipText}
-      className="group relative flex items-center gap-3.5 p-3.5 bg-surface-card rounded-xl border border-line-default hover:border-indigo-300 dark:hover:border-indigo-600 hover:bg-surface-hover hover:shadow-md cursor-pointer transition-all"
+      className={`group relative flex items-center gap-3.5 p-3.5 bg-surface-card rounded-xl border border-line-default hover:border-indigo-300 dark:hover:border-indigo-600 hover:bg-surface-hover cursor-pointer transition-all ${
+        isHome ? 'shadow-xs hover:shadow' : 'hover:shadow-md'
+      }`}
     >
       <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${bgClass}`}>
-        {icon}
+        <Icon size={iconSize} strokeWidth={1.8} />
       </div>
-      <div className="flex-1 min-w-0 pr-8 overflow-hidden">
-        <h3 className="text-[13px] font-semibold text-ink-primary truncate" title={item.name}>{item.name}</h3>
-        <p className={`text-[11px] truncate mt-0.5 ${hasProgress ? 'text-indigo-500 dark:text-indigo-400 font-medium' : 'text-ink-muted'}`}>
-          {progressInfo.text}
+      <div className={`flex-1 min-w-0 overflow-hidden ${onRemove ? 'pr-8' : ''}`}>
+        <h3
+          className={`${isHome ? 'text-sm font-medium' : 'text-[13px] font-semibold'} text-ink-primary truncate`}
+          title={item.name}
+        >
+          {item.name}
+        </h3>
+        <p
+          className={`text-[11px] truncate mt-0.5 ${
+            hasProgress ? 'text-indigo-500 dark:text-indigo-400 font-medium' : 'text-ink-muted'
+          }`}
+        >
+          {progressText}
         </p>
       </div>
       {onRemove && (
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
             onRemove(e, item.path);
           }}
-          className="absolute right-3 opacity-0 group-hover:opacity-100 p-1.5 text-ink-muted hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-all z-10"
+          className="absolute right-3 opacity-0 group-hover:opacity-100 p-1.5 text-ink-muted hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-all z-10 cursor-pointer"
           title={t('home.recent.clear')}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          <X size={14} />
         </button>
       )}
     </div>

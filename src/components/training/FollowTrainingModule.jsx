@@ -27,11 +27,10 @@ export default function FollowTrainingModule({
   enableMarkers = false,
   prefixMarker = '',
   suffixMarker = '',
-  onStopRequest: _onStopRequest,
   onStartWeakPractice = null
 }) {
-  const { lang } = useI18n();
-  const isEn = lang === 'en';
+  const { activeLang } = useI18n();
+  const isEn = activeLang === 'en';
 
   // 核心模式与输入设备状态（默认键盘，检测到 CH552G 接入时自动切换为 ch552g）
   const [trainingMode, setTrainingMode] = useState('live'); // 'live' | 'blind' | 'silent'

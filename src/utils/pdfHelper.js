@@ -1,5 +1,37 @@
 import { jsPDF } from 'jspdf';
-import { CASCADIA_MONO_BASE64 } from './cascadiaFont.js';
+
+const FONT_URL = '/fonts/CascadiaMono.ttf';
+let fontBase64Promise = null;
+
+function bytesToBase64(bytes) {
+  // 分块拼接，避免对大数组展开导致栈溢出
+  let binary = '';
+  const chunk = 8192;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+/** 按需加载 Cascadia Mono 字体（Base64），模块级缓存 */
+function loadCascadiaMonoBase64() {
+  if (!fontBase64Promise) {
+    fontBase64Promise = (async () => {
+      if (typeof window === 'undefined') {
+        // Node 测试环境直接读取 public 目录下的字体文件
+        const { readFileSync } = await import('node:fs');
+        return readFileSync(new URL('../../public/fonts/CascadiaMono.ttf', import.meta.url)).toString('base64');
+      }
+      const res = await fetch(FONT_URL);
+      if (!res.ok) throw new Error(`Failed to load font: ${res.status}`);
+      return bytesToBase64(new Uint8Array(await res.arrayBuffer()));
+    })().catch((err) => {
+      fontBase64Promise = null;
+      throw err;
+    });
+  }
+  return fontBase64Promise;
+}
 
 /**
  * Generate Pure Minimalist A4 Landscape Vector PDF for Telegram Training Manuscript Paper
@@ -16,7 +48,7 @@ import { CASCADIA_MONO_BASE64 } from './cascadiaFont.js';
  *   - Total grid width: 17mm + 10 * 26mm = 277mm (10mm left/right margins)
  * - Page Number: Only the current page number at bottom center (e.g. 1, 2, 3...)
  */
-export function generateTelegramPdf({
+export async function generateTelegramPdf({
   pages = [], // Array of pages, each page is an array of groups: string[] or string[][]
   _title = 'Telegram Practice Sheet',
   _presetMode = 'mixed',
@@ -31,9 +63,8 @@ export function generateTelegramPdf({
     format: 'a4'
   });
 
-  // Embed and register Cascadia Mono TrueType font
-  doc.addFileToVFS('CascadiaMono.ttf', CASCADIA_MONO_BASE64);
-  doc.addFont('CascadiaMono.ttf', 'CascadiaMono', 'normal');
+  // Embed and register Cascadia Mono TrueType font (bold only; 数据单元格仅使用粗体)
+  doc.addFileToVFS('CascadiaMono.ttf', await loadCascadiaMonoBase64());
   doc.addFont('CascadiaMono.ttf', 'CascadiaMono', 'bold');
 
   const PAGE_WIDTH = 297;

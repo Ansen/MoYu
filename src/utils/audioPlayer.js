@@ -11,7 +11,6 @@ const SCHEDULE_AHEAD_TIME_SEC = 0.15; // 150ms 充裕且低延迟的前瞻调度
  */
 export const AUDIO_STATE = {
   IDLE: 'idle',           // 空闲就绪
-  WARMING: 'warming',     // 硬件唤醒/上下文初始化中
   PLAYING: 'playing',     // 正在发声调度
   PAUSED: 'paused',       // 暂停中（保留游标与上下文）
   STOPPED: 'stopped',     // 主动停止或自然播完
@@ -48,8 +47,6 @@ class DesktopAudioPlayer {
     this._scheduledStartIdx = 0; // 当前音频调度起点索引，用于 getPlaybackProgress 游标边界
     this._progressCursor = 0; // 进度查询游标，避免高频 60FPS 从 queue[0] 线性全扫
 
-    this.state = AUDIO_STATE.IDLE;
-
     this.playbackConfig = {
       wpm: 20,
       freq: 700,
@@ -57,7 +54,7 @@ class DesktopAudioPlayer {
       useHarmonics: false
     };
 
-    // 维持向下兼容的状态结构，供外部和已有测试访问
+    // 单一状态源（通过 state getter/setter 保持对外属性兼容）
     this.playbackState = {
       state: AUDIO_STATE.IDLE,
       isPlaying: false,
@@ -84,6 +81,14 @@ class DesktopAudioPlayer {
 
     // 串行命令互斥锁队列
     this._commandQueue = Promise.resolve();
+  }
+
+  get state() {
+    return this.playbackState.state;
+  }
+
+  set state(nextState) {
+    this.playbackState.state = nextState;
   }
 
   /**
@@ -116,9 +121,8 @@ class DesktopAudioPlayer {
    * 统一状态机跃迁与事件广播 (SSOT)
    */
   _transitionTo(nextState, extra = {}) {
-    this.state = nextState;
     this.playbackState.state = nextState;
-    this.playbackState.isPlaying = (nextState === AUDIO_STATE.PLAYING || nextState === AUDIO_STATE.WARMING || nextState === AUDIO_STATE.PAUSED);
+    this.playbackState.isPlaying = (nextState === AUDIO_STATE.PLAYING || nextState === AUDIO_STATE.PAUSED);
     this.playbackState.isPaused = (nextState === AUDIO_STATE.PAUSED);
 
     if (nextState === AUDIO_STATE.STOPPED || nextState === AUDIO_STATE.IDLE) {
@@ -126,7 +130,7 @@ class DesktopAudioPlayer {
       this.playbackState.isPaused = false;
       this.playbackState.stopRequested = true;
       this.playbackState.activeMarker = null;
-    } else if (nextState === AUDIO_STATE.PLAYING || nextState === AUDIO_STATE.WARMING) {
+    } else if (nextState === AUDIO_STATE.PLAYING) {
       this.playbackState.stopRequested = false;
     }
 
@@ -287,8 +291,48 @@ class DesktopAudioPlayer {
     return this._readyPromise;
   }
 
-  async warmUp() {
-    return this.ensureReady();
+  /** 获取当前已创建的共享 AudioContext（供侧音等辅助节点复用） */
+  getContext() {
+    return this.audioContext;
+  }
+
+  /** 供外部干扰引擎（QSB/QRH）受控调制主增益与载波频率 */
+  applyExternalModulation({ gainMultiplier, freqHz, timeConstant = 0.035 } = {}) {
+    if (!this.audioContext) return;
+    const now = this.audioContext.currentTime;
+    if (this.masterGain && gainMultiplier !== undefined) {
+      const baseGain = Math.min(Math.max((this.volume !== undefined ? this.volume : 100) / 100, 0), 1);
+      const targetGain = Math.max(0.02, baseGain * gainMultiplier);
+      this.masterGain.gain.setTargetAtTime(targetGain, now, timeConstant);
+    }
+    if (this.osc) {
+      const targetFreq = freqHz !== undefined ? freqHz : (this.playbackConfig?.freq || 600);
+      this.osc.frequency.setTargetAtTime(targetFreq, now, timeConstant);
+    }
+  }
+
+  /** 恢复外部干扰调制前的主音量与载波频率基线 */
+  resetExternalModulation(fallbackFreq = 600, timeConstant = 0.03) {
+    if (!this.audioContext) return;
+    const now = this.audioContext.currentTime;
+    if (this.masterGain) {
+      const baseGain = Math.min(Math.max((this.volume !== undefined ? this.volume : 100) / 100, 0), 1);
+      try {
+        this.masterGain.gain.cancelScheduledValues(now);
+        this.masterGain.gain.setTargetAtTime(baseGain, now, timeConstant);
+      } catch {
+        // 忽略上下文异常
+      }
+    }
+    if (this.osc) {
+      const baseFreq = this.playbackConfig?.freq || fallbackFreq;
+      try {
+        this.osc.frequency.cancelScheduledValues(now);
+        this.osc.frequency.setTargetAtTime(baseFreq, now, timeConstant);
+      } catch {
+        // 忽略上下文异常
+      }
+    }
   }
 
   setOutputVolume(volumePercent) {
@@ -870,13 +914,6 @@ class DesktopAudioPlayer {
   }
 
   /**
-   * 历史兼容别名：playMorseText
-   */
-  async playMorseText(text, options = {}) {
-    return this.play(text, options);
-  }
-
-  /**
    * 统一播放/暂停一键切换 (最高频的极简外部入口)
    * 支持传文本，或传入异步文本提供函数 textProvider
    */
@@ -1007,10 +1044,6 @@ class DesktopAudioPlayer {
     });
   }
 
-  get currentTime() {
-    return this.audioContext ? this.audioContext.currentTime : 0;
-  }
-
   /**
    * 纯只读高精度物理播放进度查询接口 (Read-Only Direct Hardware Timeline)
    * 零侵入、零副作用，直接读取声卡 DAC 当前真实发音在全曲莫尔斯时间轴上的毫秒刻度
@@ -1096,25 +1129,6 @@ class DesktopAudioPlayer {
           }
         : null
     };
-  }
-
-  destroy() {
-    this.stop();
-    this.isWarmedUp = false;
-    this.listeners.clear();
-    if (this.osc) {
-      try {
-        this.osc.stop();
-        this.osc.disconnect();
-      } catch {}
-      this.osc = null;
-    }
-    if (this.audioContext) {
-      try {
-        this.audioContext.close();
-      } catch {}
-      this.audioContext = null;
-    }
   }
 }
 
