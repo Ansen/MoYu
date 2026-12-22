@@ -357,18 +357,42 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
 
   // 全局键盘快捷键（保护已聚焦的交互控件与组合键）
   useEffect(() => {
-    const isInteractiveTarget = (target) => {
+    const isEditableTarget = (target) => {
       if (!target || typeof target.closest !== 'function') return false;
       const tag = target.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'A') {
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
         return true;
       }
       if (target.isContentEditable) return true;
-      return Boolean(target.closest('button, a, input, textarea, select, [role="button"], [role="menuitem"], [role="tab"]'));
+      return Boolean(target.closest('input, textarea, select, [contenteditable="true"], [role="slider"], [role="spinbutton"], [role="textbox"]'));
+    };
+
+    const isInteractiveTarget = (target) => {
+      if (isEditableTarget(target)) return true;
+      if (!target || typeof target.closest !== 'function') return false;
+      const tag = target.tagName;
+      if (tag === 'BUTTON' || tag === 'A') {
+        return true;
+      }
+      return Boolean(target.closest('button, a, [role="button"], [role="menuitem"], [role="tab"]'));
     };
 
     const handleKeyDown = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+
+      // 翻页方向键在整个阅读器窗口生效（点击目录/工具栏按钮后仍可用），仅避开输入编辑与滑块控件
+      // 训练模式下方向键由跟发模块作为自动键点/划独占
+      if (!isTraining && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        if (isEditableTarget(e.target)) return;
+        e.preventDefault();
+        if (!e.repeat) {
+          if (e.key === 'ArrowLeft') handlePrev();
+          else handleNext();
+        }
+        return;
+      }
+
       if (isInteractiveTarget(e.target)) return;
 
       if (e.key === 'h' || e.key === 'H') {
@@ -385,15 +409,6 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
       } else if (e.code === 'Space') {
         e.preventDefault();
         togglePlay();
-      }
-
-      // 训练模式下方向键由跟发模块作为自动键点/划独占
-      if (!isTraining && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-        e.preventDefault();
-        if (!e.repeat) {
-          if (e.key === 'ArrowLeft') handlePrev();
-          else handleNext();
-        }
       }
     };
 

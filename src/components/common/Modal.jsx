@@ -47,7 +47,11 @@ export default function Modal({
       className={`fixed top-8 inset-x-0 bottom-0 bg-backdrop ${zIndex} flex items-center justify-center backdrop-blur-sm select-none`}
       onMouseDown={closeOnBackdrop ? (e) => { if (e.target === e.currentTarget) onClose?.(); } : undefined}
     >
-      <div className={`bg-surface-card border border-line-strong rounded-lg shadow-2xl ${widthClass} overflow-hidden flex flex-col ${className}`}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        className={`bg-surface-card border border-line-strong rounded-lg shadow-2xl ${widthClass} overflow-hidden flex flex-col ${className}`}
+      >
         {header ?? (title !== undefined && (
           <div className="h-10 shrink-0 flex items-center justify-between px-4 bg-surface-subtle border-b border-line-default">
             <span className="font-bold text-[13px] text-ink-base">{title}</span>
