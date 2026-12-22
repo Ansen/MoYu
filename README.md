@@ -76,6 +76,12 @@ pnpm tauri build
 
 ---
 
+## 🙏 Acknowledgements
+
+- **[CW_PLAYER (by F6DQM)](http://f6dqm.free.fr/soft/cwplayer/en/cwplayer.htm)**: Special tribute to the classic **CW_PLAYER** by F6DQM, whose pioneering design in Morse code playback and CW training deeply inspired the Audio Code Player and training experience in MoYu.
+
+---
+
 ## 🤝 Contributing
 
 Issues and Pull Requests are welcome! Feel free to report bugs or submit feature requests.

@@ -70,6 +70,12 @@ pnpm tauri build
 
 ---
 
+## 🙏 致谢与致敬 (Acknowledgements)
+
+- **[CW_PLAYER (F6DQM)](http://f6dqm.free.fr/soft/cwplayer/en/cwplayer.htm)**：特别向 F6DQM 开发的经典软件 **CW_PLAYER** 致敬。MoYu（摩语）的电码播放器与沉浸式 CW 听抄训练体验深受其启发，感谢 CW_PLAYER 在业余无线电莫尔斯电码训练领域做出的开创性贡献。
+
+---
+
 ## 🤝 贡献与反馈
 
 欢迎提交 Issue 反馈问题，或者发起 Pull Request 贡献代码！
