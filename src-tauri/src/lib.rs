@@ -2,8 +2,6 @@ use epub_builder::{EpubBuilder, EpubContent, ReferenceType, ZipLibrary};
 use std::path::{Component, Path, PathBuf};
 #[cfg(not(test))]
 use tauri::Manager;
-#[cfg(not(test))]
-use tauri_plugin_fs::FsExt;
 
 #[cfg_attr(test, allow(dead_code))]
 mod atomic_store;
@@ -158,82 +156,18 @@ fn resolve_safe_export_path(raw_path: &str, allowed_exts: &[&str]) -> Result<Pat
     Ok(canonical)
 }
 
-/// 检查目标导出路径是否与已授权源文件处于同一父目录（可选要求主文件名一致），
-/// 避免仅通过文件选择/保存对话框授权单个文件时，同目录导出或伴随文件被误拦。
-fn is_authorized_sibling(
-    canonical_target: &Path,
-    canonical_source: &Path,
-    require_same_stem: bool,
-) -> bool {
-    match (canonical_target.parent(), canonical_source.parent()) {
-        (Some(target_parent), Some(source_parent)) if target_parent == source_parent => {
-            if require_same_stem {
-                canonical_target.file_stem() == canonical_source.file_stem()
-            } else {
-                true
-            }
-        }
-        _ => false,
-    }
-}
-
-#[cfg(not(test))]
-fn validate_export_path(
-    app: &tauri::AppHandle,
-    raw_path: &str,
-    allowed_exts: &[&str],
-    allow_companion_audio: bool,
-    authorized_source_path: Option<&str>,
-    require_same_stem: bool,
-) -> Result<PathBuf, String> {
-    let canonical = resolve_safe_export_path(raw_path, allowed_exts)?;
-    let scope = app.fs_scope();
-    let mut allowed = scope.is_allowed(&canonical);
-    if !allowed && allow_companion_audio {
-        // 单文件保存对话框仅将所选 .mp3/.wav 授权入 FsScope，此处安全允许同目录同主名的伴随 .lrc/.txt
-        allowed = scope.is_allowed(canonical.with_extension("mp3"))
-            || scope.is_allowed(canonical.with_extension("wav"));
-    }
-    if !allowed {
-        if let Some(source_raw) = authorized_source_path {
-            if let Ok(canonical_source) =
-                resolve_safe_export_path(source_raw, &["txt", "epub", "pdf", "wav", "mp3"])
-            {
-                if scope.is_allowed(&canonical_source)
-                    && is_authorized_sibling(&canonical, &canonical_source, require_same_stem)
-                {
-                    allowed = true;
-                }
-            }
-        }
-    }
-    if !allowed {
-        return Err("Export path is outside the allowed filesystem scope".to_string());
-    }
-    Ok(canonical)
-}
-
 #[cfg(not(test))]
 #[tauri::command]
 async fn generate_epub(
-    app: tauri::AppHandle,
     title: String,
     chapters: Vec<String>,
     save_path: Option<String>,
-    authorized_source_path: Option<String>,
 ) -> Result<Vec<u8>, String> {
     let validated_path = match save_path {
         Some(raw) => Some(
-            validate_export_path(
-                &app,
-                &raw,
-                &["epub"],
-                false,
-                authorized_source_path.as_deref(),
-                true,
-            )?
-            .to_string_lossy()
-            .into_owned(),
+            resolve_safe_export_path(&raw, &["epub"])?
+                .to_string_lossy()
+                .into_owned(),
         ),
         None => None,
     };
@@ -246,6 +180,11 @@ async fn save_companion_text_async(path: String, content: String) -> Result<(), 
         return Err("Only .lrc or .txt companion files are allowed".to_string());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        if let Some(parent) = Path::new(&path).parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+        }
         std::fs::write(&path, content.as_bytes()).map_err(|e| e.to_string())
     })
     .await
@@ -254,22 +193,10 @@ async fn save_companion_text_async(path: String, content: String) -> Result<(), 
 
 #[cfg(not(test))]
 #[tauri::command]
-async fn save_companion_text(
-    app: tauri::AppHandle,
-    path: String,
-    content: String,
-    authorized_source_path: Option<String>,
-) -> Result<(), String> {
-    let validated = validate_export_path(
-        &app,
-        &path,
-        &["lrc", "txt"],
-        true,
-        authorized_source_path.as_deref(),
-        false,
-    )?
-    .to_string_lossy()
-    .into_owned();
+async fn save_companion_text(path: String, content: String) -> Result<(), String> {
+    let validated = resolve_safe_export_path(&path, &["lrc", "txt"])?
+        .to_string_lossy()
+        .into_owned();
     save_companion_text_async(validated, content).await
 }
 
@@ -277,24 +204,15 @@ async fn save_companion_text(
 #[cfg(not(test))]
 #[tauri::command]
 async fn export_morse_wav(
-    app: tauri::AppHandle,
     path: String,
     pulses: Vec<MorsePulse>,
     freq: f64,
     sample_rate: u32,
     total_duration_ms: f64,
-    authorized_source_path: Option<String>,
 ) -> Result<(), String> {
-    let validated = validate_export_path(
-        &app,
-        &path,
-        &["wav"],
-        false,
-        authorized_source_path.as_deref(),
-        true,
-    )?
-    .to_string_lossy()
-    .into_owned();
+    let validated = resolve_safe_export_path(&path, &["wav"])?
+        .to_string_lossy()
+        .into_owned();
     tauri::async_runtime::spawn_blocking(move || {
         write_morse_wav_file(&validated, &pulses, freq, sample_rate, total_duration_ms)
     })
@@ -306,25 +224,16 @@ async fn export_morse_wav(
 #[cfg(not(test))]
 #[tauri::command]
 async fn export_morse_mp3(
-    app: tauri::AppHandle,
     path: String,
     pulses: Vec<MorsePulse>,
     freq: f64,
     sample_rate: u32,
     total_duration_ms: f64,
     bitrate_kbps: Option<u16>,
-    authorized_source_path: Option<String>,
 ) -> Result<(), String> {
-    let validated = validate_export_path(
-        &app,
-        &path,
-        &["mp3"],
-        false,
-        authorized_source_path.as_deref(),
-        false,
-    )?
-    .to_string_lossy()
-    .into_owned();
+    let validated = resolve_safe_export_path(&path, &["mp3"])?
+        .to_string_lossy()
+        .into_owned();
     let bitrate = bitrate_kbps.unwrap_or(96);
     tauri::async_runtime::spawn_blocking(move || {
         write_morse_mp3_file(&validated, &pulses, freq, sample_rate, total_duration_ms, bitrate)
@@ -525,20 +434,5 @@ mod tests {
         assert!(resolved.ends_with(Path::new("subdir").join("ok.mp3")));
 
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn is_authorized_sibling_enforces_parent_dir_and_optional_stem() {
-        let source = Path::new("/tmp/downloads/book.epub");
-        let same_dir_diff_stem = Path::new("/tmp/downloads/book-Page 1.mp3");
-        let same_dir_same_stem = Path::new("/tmp/downloads/book.wav");
-        let sub_dir = Path::new("/tmp/downloads/sub/book.mp3");
-        let parent_dir = Path::new("/tmp/book.mp3");
-
-        assert!(is_authorized_sibling(same_dir_diff_stem, source, false));
-        assert!(!is_authorized_sibling(same_dir_diff_stem, source, true));
-        assert!(is_authorized_sibling(same_dir_same_stem, source, true));
-        assert!(!is_authorized_sibling(sub_dir, source, false));
-        assert!(!is_authorized_sibling(parent_dir, source, false));
     }
 }

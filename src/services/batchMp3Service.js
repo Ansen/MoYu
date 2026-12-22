@@ -2,7 +2,7 @@ import { readDir, readTextFile } from '@tauri-apps/plugin-fs';
 import { extractEpubChapters } from '../utils/epubHelper.js';
 import { textToMorseTokens } from '../utils/morseCode.js';
 import { runConcurrent } from '../utils/runtime.js';
-import { exportMorseMp3File } from './audioExportService.js';
+import { exportMorseAudio, exportMorseMp3File } from './audioExportService.js';
 import {
   allocateUniqueFilename,
   buildBatchMp3Stem,
@@ -156,13 +156,15 @@ export async function runBatchMp3Export({
   concurrency = undefined,
   readTextFileFn = readTextFile,
   extractEpubChaptersFn = extractEpubChapters,
-  exportMorseMp3FileFn = exportMorseMp3File
+  exportMorseMp3FileFn = exportMorseMp3File,
+  exportMorseAudioFn = exportMorseAudio
 }) {
   if (!outputDir) {
     throw new Error('请选择输出目录');
   }
 
   const {
+    outputFormat = 'mp3',
     wpm = 20,
     freq = 400,
     numberMode = 'long',
@@ -172,6 +174,8 @@ export async function runBatchMp3Export({
     includeLrc = true,
     bitrateKbps = 96
   } = settings;
+  const resolvedFormat = outputFormat === 'wav' ? 'wav' : 'mp3';
+  const exportAudioFn = resolvedFormat === 'wav' ? exportMorseAudioFn : exportMorseMp3FileFn;
 
   const maxConcurrency = resolveBatchConcurrency(concurrency);
   const usedNames = new Set();
@@ -283,13 +287,12 @@ export async function runBatchMp3Export({
           continue;
         }
 
-        const outFilename = allocateUniqueFilename(stem, 'mp3', usedNames);
+        const outFilename = allocateUniqueFilename(stem, resolvedFormat, usedNames);
         const targetFilePath = joinPath(outputDir, outFilename);
         exportJobs.push({
           slotIndex: i,
           fileIdx: origFileIdx,
           sourceName: txtSource.name,
-          sourcePath: txtSource.path,
           stem,
           text,
           outFilename,
@@ -314,7 +317,7 @@ export async function runBatchMp3Export({
             });
 
             try {
-              await exportMorseMp3FileFn({
+              await exportAudioFn({
                 text: job.text,
                 wpm,
                 freq,
@@ -325,8 +328,7 @@ export async function runBatchMp3Export({
                 title: job.stem,
                 includeLrc,
                 bitrateKbps,
-                targetFilePath: job.targetFilePath,
-                authorizedSourcePath: job.sourcePath
+                targetFilePath: job.targetFilePath
               });
 
               slots[job.slotIndex] = {
@@ -440,12 +442,11 @@ export async function runBatchMp3Export({
           continue;
         }
 
-        const outFilename = allocateUniqueFilename(stem, 'mp3', usedNames);
+        const outFilename = allocateUniqueFilename(stem, resolvedFormat, usedNames);
         const targetFilePath = joinPath(outputDir, outFilename);
         exportJobs.push({
           slotIndex: chIdx,
           chapterLabel: chapter.label,
-          sourcePath: source.path,
           text: chapter.text,
           stem,
           outFilename,
@@ -472,7 +473,7 @@ export async function runBatchMp3Export({
             });
 
             try {
-              await exportMorseMp3FileFn({
+              await exportAudioFn({
                 text: job.text,
                 wpm,
                 freq,
@@ -483,8 +484,7 @@ export async function runBatchMp3Export({
                 title: job.stem,
                 includeLrc,
                 bitrateKbps,
-                targetFilePath: job.targetFilePath,
-                authorizedSourcePath: job.sourcePath
+                targetFilePath: job.targetFilePath
               });
 
               slots[job.slotIndex] = {

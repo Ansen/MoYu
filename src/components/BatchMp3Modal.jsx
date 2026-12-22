@@ -43,6 +43,7 @@ const INITIAL_SOURCE_STATE = {
 const INITIAL_CONFIG = {
   outputDir: '',
   isCustomOutputDir: false,
+  outputFormat: 'mp3', // 'mp3' | 'wav'
   wpm: MORSE_AUDIO_CONFIG.WPM.DEFAULT,
   freq: MORSE_AUDIO_CONFIG.FREQUENCY.DEFAULT,
   numberMode: 'long',
@@ -70,7 +71,8 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
   const cancelRequestedRef = useRef(false);
 
   const { inputPaths, inputType, recursive, sources, epubChapterMeta, rangeInput, isScanning, scanError } = sourceState;
-  const { outputDir, isCustomOutputDir, wpm, freq, numberMode, enableMarkers, prefixMarker, suffixMarker, bitrateKbps, includeLrc } = config;
+  const { outputDir, isCustomOutputDir, outputFormat, wpm, freq, numberMode, enableMarkers, prefixMarker, suffixMarker, bitrateKbps, includeLrc } = config;
+  const formatLabel = outputFormat.toUpperCase();
   const { isExporting, progress, result: exportResult, error: exportError } = exportState;
 
   const primaryInputPath = inputPaths[0] || '';
@@ -286,7 +288,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
           fileName: sources[0].name,
           chapterName: ch?.label || `第 ${idx + 1} 章`
         });
-        return `${stem}.mp3`;
+        return `${stem}.${outputFormat}`;
       });
     }
 
@@ -303,9 +305,9 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
         fileName: s.name,
         chapterName: s.ext === 'epub' ? (isEn ? 'ChapterName' : '章节名') : ''
       });
-      return `${stem}.mp3`;
+      return `${stem}.${outputFormat}`;
     });
-  }, [sources, inputType, rootDirName, isEn, epubChapterMeta, rangeInfo]);
+  }, [sources, inputType, rootDirName, isEn, epubChapterMeta, rangeInfo, outputFormat]);
 
   const handleStartExport = async () => {
     if (isExporting || sources.length === 0 || rangeInfo?.error) return;
@@ -347,6 +349,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
         outputDir: resolvedOutputDir,
         selectedChapterIndices: rangeInfo?.mode === 'chapter' && !rangeInfo.isAll ? rangeInfo.indices : null,
         settings: {
+          outputFormat,
           wpm,
           freq,
           numberMode,
@@ -599,7 +602,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
             </div>
 
             {/* 数码模式 */}
-            <div className="flex items-center justify-between p-2.5 rounded-lg bg-surface-elevated border border-line-default gap-2">
+            <div className="sm:col-span-2 flex items-center justify-between p-2.5 rounded-lg bg-surface-elevated border border-line-default gap-2">
               <span className="text-[12.5px] font-medium text-ink-base shrink-0">
                 {t('batchMp3.params.numberMode', '数码模式')}
               </span>
@@ -613,7 +616,7 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
                     key={item.id}
                     type="button"
                     onClick={() => updateConfig({ numberMode: item.id })}
-                    className={`px-2 py-0.5 rounded-md text-[11.5px] transition-all cursor-pointer ${
+                    className={`px-2.5 py-0.5 rounded-md text-[11.5px] transition-all cursor-pointer ${
                       numberMode === item.id
                         ? 'bg-surface-elevated text-indigo-600 dark:text-indigo-300 font-semibold shadow-2xs'
                         : 'text-ink-secondary hover:text-ink-primary'
@@ -625,27 +628,60 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
               </div>
             </div>
 
-            {/* MP3 比特率 */}
-            <div className="flex items-center justify-between p-2.5 rounded-lg bg-surface-elevated border border-line-default gap-2">
-              <span className="text-[12.5px] font-medium text-ink-base shrink-0">
-                {t('batchMp3.params.bitrate', 'MP3 比特率')}
-              </span>
-              <div className="flex items-center p-0.5 rounded-lg bg-surface-muted border border-line-default">
-                {[64, 96, 128].map((kbps) => (
-                  <button
-                    key={kbps}
-                    type="button"
-                    onClick={() => updateConfig({ bitrateKbps: kbps })}
-                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-mono transition-all cursor-pointer ${
-                      bitrateKbps === kbps
-                        ? 'bg-surface-elevated text-indigo-600 dark:text-indigo-300 font-semibold shadow-2xs'
-                        : 'text-ink-secondary hover:text-ink-primary'
-                    }`}
-                  >
-                    {kbps}k
-                  </button>
-                ))}
+            {/* 输出格式与 MP3 比特率 */}
+            <div className="sm:col-span-2 flex items-center justify-between flex-wrap p-2.5 rounded-lg bg-surface-elevated border border-line-default gap-3">
+              <div className="flex items-center gap-2">
+                <span className="text-[12.5px] font-medium text-ink-base shrink-0">
+                  {t('batchMp3.params.format', '输出格式')}
+                </span>
+                <div className="flex items-center p-0.5 rounded-lg bg-surface-muted border border-line-default">
+                  {['mp3', 'wav'].map((fmt) => (
+                    <button
+                      key={fmt}
+                      type="button"
+                      onClick={() => {
+                        updateConfig({ outputFormat: fmt });
+                        resetExportStatus();
+                      }}
+                      className={`px-2.5 py-0.5 rounded-md text-[11.5px] font-mono uppercase transition-all cursor-pointer ${
+                        outputFormat === fmt
+                          ? 'bg-surface-elevated text-indigo-600 dark:text-indigo-300 font-semibold shadow-2xs'
+                          : 'text-ink-secondary hover:text-ink-primary'
+                      }`}
+                    >
+                      {fmt}
+                    </button>
+                  ))}
+                </div>
               </div>
+
+              {outputFormat === 'mp3' ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-[12.5px] font-medium text-ink-base shrink-0">
+                    {t('batchMp3.params.bitrate', 'MP3 比特率')}
+                  </span>
+                  <div className="flex items-center p-0.5 rounded-lg bg-surface-muted border border-line-default">
+                    {[64, 96, 128].map((kbps) => (
+                      <button
+                        key={kbps}
+                        type="button"
+                        onClick={() => updateConfig({ bitrateKbps: kbps })}
+                        className={`px-2 py-0.5 rounded-md text-[11.5px] font-mono transition-all cursor-pointer ${
+                          bitrateKbps === kbps
+                            ? 'bg-surface-elevated text-indigo-600 dark:text-indigo-300 font-semibold shadow-2xs'
+                            : 'text-ink-secondary hover:text-ink-primary'
+                        }`}
+                      >
+                        {kbps}k
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <span className="text-[11.5px] font-mono text-ink-secondary px-2 py-0.5 rounded-md bg-surface-muted border border-line-default">
+                  {t('batchMp3.params.wavSpec', '16-bit PCM 无损单声道')}
+                </span>
+              )}
             </div>
           </div>
 
@@ -874,7 +910,11 @@ export default function BatchMp3Modal({ isOpen, onClose }) {
               }`}
             >
               <FileAudio size={15} />
-              <span>{exportResult ? t('batchMp3.btn.reset', '重新导出') : t('batchMp3.btn.start', '开始生成 MP3')}</span>
+              <span>
+                {exportResult
+                  ? t('batchMp3.btn.reset', '重新导出')
+                  : t('batchMp3.btn.startFormat', { format: formatLabel }, `开始生成 ${formatLabel}`)}
+              </span>
             </button>
           )}
         </div>

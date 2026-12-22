@@ -168,6 +168,13 @@ pub fn write_morse_wav_file(
     let riff_size = 36u32 + data_size;
     let byte_rate = timeline.safe_sr * 2;
 
+    if let Some(parent) = Path::new(path).parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create output directory: {e}"))?;
+        }
+    }
+
     let file = File::create(path).map_err(|e| format!("Failed to create WAV file '{path}': {e}"))?;
     let mut writer = BufWriter::with_capacity(64 * 1024, file);
 
@@ -376,6 +383,18 @@ mod tests {
     fn test_write_morse_wav_rejects_non_wav_extension() {
         let res = write_morse_wav_file("bad_output.txt", &[], 600.0, 44100, 100.0);
         assert!(res.is_err());
+    }
+
+    #[test]
+    fn test_write_morse_wav_creates_missing_parent_dir() {
+        let dir = std::env::temp_dir().join(format!("moyu_wav_nested_{}", std::process::id()));
+        let nested = dir.join("chapters").join("Page 01.wav");
+        let path_str = nested.to_string_lossy().to_string();
+
+        write_morse_wav_file(&path_str, &[], 600.0, 8000, 100.0)
+            .expect("write_morse_wav_file should create missing parent directory");
+        assert!(nested.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

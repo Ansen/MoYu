@@ -19,7 +19,8 @@ import GroupLengthSelector from './generator/GroupLengthSelector';
 import TelegramReadyView from './generator/TelegramReadyView';
 import { generateTelegramPages } from '../utils/morse/structuredRandom';
 import { MORSE_AUDIO_CONFIG, clampWpm, clampFreq } from '../config/morseAudio';
-import { sanitizeFilename } from '../utils/runtime';
+import { sanitizeFilename, runConcurrent } from '../utils/runtime';
+import { joinPath } from '../utils/batchNaming';
 
 // 组长与组数统一边界（与 GroupLengthSelector 共用）
 const GROUP_LENGTH_MIN = 2;
@@ -46,10 +47,13 @@ const INITIAL_CONFIG = {
 };
 
 const INITIAL_EXPORT_STATE = {
-  selectedFormats: { pdf: true, epub: true, wav: false },
-  activeFormat: null, // null | 'generating' | 'pdf' | 'epub' | 'wav'
-  progressType: 'pdf', // 'pdf' | 'epub' | 'wav'
-  exported: { pdf: false, epub: false, wav: false },
+  selectedFormats: { pdf: true, epub: true, audio: true },
+  audioFormat: 'mp3', // 'mp3' | 'wav'
+  bitrateKbps: 96,
+  splitAudioByPage: true,
+  activeFormat: null, // null | 'generating' | 'pdf' | 'epub' | 'audio'
+  progressType: 'pdf', // 'pdf' | 'epub' | 'audio'
+  exported: { pdf: false, epub: false, audio: false },
   progress: null // null | { current, total, percent, text }
 };
 
@@ -63,14 +67,15 @@ const MODE_OPTIONS = [
 const SAVE_DIALOG_FILTERS = {
   pdf: { name: 'PDF Document', ext: 'pdf' },
   epub: { name: 'EPUB eBook', ext: 'epub' },
+  mp3: { name: 'MP3 Audio', ext: 'mp3' },
   wav: { name: 'WAV Audio', ext: 'wav' }
 };
 
 function buildPreviewRows(pageGroups = []) {
-  const first20 = pageGroups.slice(0, 20).map((g) => (Array.isArray(g) ? g.join('') : g));
+  const first15 = pageGroups.slice(0, 15).map((g) => (Array.isArray(g) ? g.join('') : g));
   const rows = [];
-  for (let i = 0; i < first20.length; i += 5) {
-    rows.push(first20.slice(i, i + 5));
+  for (let i = 0; i < first15.length; i += 5) {
+    rows.push(first15.slice(i, i + 5));
   }
   return rows;
 }
@@ -280,7 +285,7 @@ export default function GeneratorModal({ isOpen, onClose, onGenerate }) {
     setExportState((prev) => ({
       ...prev,
       activeFormat: null,
-      exported: { pdf: false, epub: false, wav: false },
+      exported: { pdf: false, epub: false, audio: false },
       progress: null
     }));
   };
@@ -292,6 +297,30 @@ export default function GeneratorModal({ isOpen, onClose, onGenerate }) {
         ...prev.selectedFormats,
         [fmt]: !prev.selectedFormats[fmt]
       }
+    }));
+  };
+
+  const handleChangeAudioFormat = (fmt) => {
+    setExportState((prev) => ({
+      ...prev,
+      audioFormat: fmt === 'wav' ? 'wav' : 'mp3',
+      exported: { ...prev.exported, audio: false }
+    }));
+  };
+
+  const handleChangeBitrate = (kbps) => {
+    setExportState((prev) => ({
+      ...prev,
+      bitrateKbps: kbps,
+      exported: { ...prev.exported, audio: false }
+    }));
+  };
+
+  const handleToggleSplitAudioByPage = (next) => {
+    setExportState((prev) => ({
+      ...prev,
+      splitAudioByPage: Boolean(next),
+      exported: { ...prev.exported, audio: false }
     }));
   };
 
@@ -367,13 +396,16 @@ export default function GeneratorModal({ isOpen, onClose, onGenerate }) {
   // 统一导出流程：先弹单次保存对话框，再生成全量数据，最后按勾选项写入同名多格式文件
   const handleExportSelected = async () => {
     if (!generatedDataset) return;
-    const selectedList = ['pdf', 'epub', 'wav'].filter((fmt) => exportState.selectedFormats[fmt]);
+    const selectedList = ['pdf', 'epub', 'audio'].filter((fmt) => exportState.selectedFormats[fmt]);
     if (selectedList.length === 0) return;
 
     clearTimers();
     const safeFilename = sanitizeFilename(generatedDataset.title, 'Telegram');
+    const audioFormat = exportState.audioFormat === 'wav' ? 'wav' : 'mp3';
+    const audioLabel = audioFormat.toUpperCase();
     const primaryFormat = selectedList[0];
-    const filter = SAVE_DIALOG_FILTERS[primaryFormat];
+    const filterKey = primaryFormat === 'audio' ? audioFormat : primaryFormat;
+    const filter = SAVE_DIALOG_FILTERS[filterKey];
 
     try {
       const chosenPath = await save({
@@ -382,11 +414,11 @@ export default function GeneratorModal({ isOpen, onClose, onGenerate }) {
       });
       if (!chosenPath) return;
 
-      const basePath = String(chosenPath).replace(/\.(pdf|epub|wav)$/i, '');
+      const basePath = String(chosenPath).replace(/\.(pdf|epub|wav|mp3)$/i, '');
       const targetPaths = {
         pdf: `${basePath}.pdf`,
         epub: `${basePath}.epub`,
-        wav: `${basePath}.wav`
+        audio: `${basePath}.${audioFormat}`
       };
 
       const prepShare = selectedList.length > 1 ? 0.45 : 0.7;
@@ -444,31 +476,81 @@ export default function GeneratorModal({ isOpen, onClose, onGenerate }) {
                 progress: { ...prog, percent: getFormatPercent('epub', prog?.percent ?? 90) }
               }));
             },
-            targetFilePath: targetPaths.epub,
-            authorizedSourcePath: chosenPath
+            targetFilePath: targetPaths.epub
           });
-        } else if (fmt === 'wav') {
-          const fullPracticeText = pages
-            .map((p) => p.map((g) => (Array.isArray(g) ? g.join('') : String(g))).join(' '))
-            .join('\n\n');
+        } else if (fmt === 'audio') {
           const audioPrefs = readAudioExportPrefs();
-          const { exportMorseAudio } = await import('../services/audioExportService');
-          await exportMorseAudio({
-            text: fullPracticeText,
-            wpm: audioPrefs.wpm,
-            freq: audioPrefs.freq,
-            numberMode: audioPrefs.numberMode,
-            title: generatedDataset.title,
-            includeLrc: true,
-            onProgress: (prog) => {
-              setExportState((prev) => ({
-                ...prev,
-                progress: { ...prog, percent: getFormatPercent('wav', prog?.percent ?? 70) }
-              }));
-            },
-            targetFilePath: targetPaths.wav,
-            authorizedSourcePath: chosenPath
-          });
+          const { exportMorseAudio, exportMorseMp3File } = await import('../services/audioExportService');
+          const exportAudioFn = audioFormat === 'wav' ? exportMorseAudio : exportMorseMp3File;
+          const shouldSplit = exportState.splitAudioByPage && pages.length > 1;
+
+          if (shouldSplit) {
+            const padWidth = Math.max(2, String(pages.length).length);
+            const pageJobs = pages.map((pageGroups, idx) => {
+              const pageLabel = `Page ${String(idx + 1).padStart(padWidth, '0')}`;
+              return {
+                pageLabel,
+                text: pageGroups.map((g) => (Array.isArray(g) ? g.join('') : String(g))).join(' '),
+                targetFilePath: joinPath(basePath, `${pageLabel}.${audioFormat}`)
+              };
+            });
+            let done = 0;
+            const total = pageJobs.length;
+            setExportState((prev) => ({
+              ...prev,
+              progress: {
+                current: 0,
+                total,
+                percent: getFormatPercent('audio', 5),
+                text: t('generator.audioExport.splitting', { format: audioLabel, current: 0, total })
+              }
+            }));
+
+            await runConcurrent(pageJobs, 4, async (job) => {
+              await exportAudioFn({
+                text: job.text,
+                wpm: audioPrefs.wpm,
+                freq: audioPrefs.freq,
+                numberMode: audioPrefs.numberMode,
+                title: `${generatedDataset.title} - ${job.pageLabel}`,
+                includeLrc: true,
+                bitrateKbps: exportState.bitrateKbps,
+                targetFilePath: job.targetFilePath
+              });
+              done += 1;
+              if (mountedRef.current) {
+                setExportState((prev) => ({
+                  ...prev,
+                  progress: {
+                    current: done,
+                    total,
+                    percent: getFormatPercent('audio', Math.round((done / total) * 100)),
+                    text: t('generator.audioExport.splitting', { format: audioLabel, current: done, total })
+                  }
+                }));
+              }
+            });
+          } else {
+            const fullPracticeText = pages
+              .map((p) => p.map((g) => (Array.isArray(g) ? g.join('') : String(g))).join(' '))
+              .join('\n\n');
+            await exportAudioFn({
+              text: fullPracticeText,
+              wpm: audioPrefs.wpm,
+              freq: audioPrefs.freq,
+              numberMode: audioPrefs.numberMode,
+              title: generatedDataset.title,
+              includeLrc: true,
+              bitrateKbps: exportState.bitrateKbps,
+              onProgress: (prog) => {
+                setExportState((prev) => ({
+                  ...prev,
+                  progress: { ...prog, percent: getFormatPercent('audio', prog?.percent ?? 70) }
+                }));
+              },
+              targetFilePath: targetPaths.audio
+            });
+          }
         }
 
         if (mountedRef.current) {
@@ -479,16 +561,18 @@ export default function GeneratorModal({ isOpen, onClose, onGenerate }) {
         }
       }
 
-      const exportedLabels = selectedList.map((f) => f.toUpperCase());
+      const exportedLabels = selectedList.map((f) => (f === 'audio' ? audioLabel : f.toUpperCase()));
       let successText = '';
       if (exportedLabels.length > 1) {
         successText = isEn
           ? `Successfully exported ${exportedLabels.join(' & ')} files!`
           : `已同时导出同名 ${exportedLabels.join('、')} 文件！`;
-      } else if (selectedList[0] === 'wav') {
-        successText = isEn
-          ? 'Morse WAV audio & synced LRC lyrics exported successfully!'
-          : 'WAV 音频与同步歌词导出成功！';
+      } else if (selectedList[0] === 'audio') {
+        successText = exportState.splitAudioByPage && pages.length > 1
+          ? t('generator.audioExport.splitSuccessToast', { format: audioLabel, count: pages.length })
+          : isEn
+            ? `Morse ${audioLabel} audio & synced LRC lyrics exported successfully!`
+            : `${audioLabel} 音频与同步歌词导出成功！`;
       } else if (selectedList[0] === 'pdf') {
         successText = t('generator.pdfExport.successToast');
       } else {
@@ -534,7 +618,7 @@ export default function GeneratorModal({ isOpen, onClose, onGenerate }) {
   const progressBarGradient =
     exportState.progressType === 'pdf'
       ? 'bg-gradient-to-r from-emerald-500 via-teal-600 to-emerald-600'
-      : exportState.progressType === 'wav'
+      : exportState.progressType === 'audio'
         ? 'bg-gradient-to-r from-sky-500 via-cyan-600 to-sky-600'
         : 'bg-gradient-to-r from-indigo-500 via-indigo-600 to-purple-600';
 
@@ -578,9 +662,15 @@ export default function GeneratorModal({ isOpen, onClose, onGenerate }) {
         <TelegramReadyView
           dataset={generatedDataset}
           selectedFormats={exportState.selectedFormats}
+          audioFormat={exportState.audioFormat}
+          bitrateKbps={exportState.bitrateKbps}
+          splitAudioByPage={exportState.splitAudioByPage}
           activeFormat={exportState.activeFormat}
           exported={exportState.exported}
           onToggleFormat={handleToggleFormat}
+          onChangeAudioFormat={handleChangeAudioFormat}
+          onChangeBitrate={handleChangeBitrate}
+          onToggleSplitAudioByPage={handleToggleSplitAudioByPage}
           onExportSelected={handleExportSelected}
           onRegenerate={handlePrepareExportView}
           onBackToConfig={handleBackToConfig}

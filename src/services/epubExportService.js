@@ -22,8 +22,7 @@ export async function exportEpubPractice({
   t,
   onProgress,
   generatedPages: pregeneratedPages,
-  targetFilePath = null,
-  authorizedSourcePath = null
+  targetFilePath = null
 }) {
   const pages = Array.isArray(pregeneratedPages) && pregeneratedPages.length > 0
     ? pregeneratedPages
@@ -79,11 +78,7 @@ export async function exportEpubPractice({
     text: t('generator.epubExport.saving') || '正在写入文件...'
   });
 
-  const epubPayload = { title, chapters, savePath: filePath };
-  if (authorizedSourcePath) {
-    epubPayload.authorizedSourcePath = authorizedSourcePath;
-  }
-  const epubData = await invoke('generate_epub', epubPayload);
+  const epubData = await invoke('generate_epub', { title, chapters, savePath: filePath });
   if (epubData && epubData.length > 0) {
     await writeFile(filePath, new Uint8Array(epubData));
   }
