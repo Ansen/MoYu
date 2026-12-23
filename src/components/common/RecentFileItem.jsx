@@ -44,30 +44,37 @@ export default function RecentFileItem({ item, onClick, onRemove, styleVariant =
 
   return (
     <div
-      onClick={onClick}
-      title={tooltipText}
-      className={`group relative flex items-center gap-3.5 p-3.5 bg-surface-card rounded-xl border border-line-default hover:border-indigo-300 dark:hover:border-indigo-600 hover:bg-surface-hover cursor-pointer transition-all ${
+      className={`group relative flex items-center bg-surface-card rounded-xl border border-line-default hover:border-indigo-300 dark:hover:border-indigo-600 hover:bg-surface-hover transition-all ${
         isHome ? 'shadow-xs hover:shadow' : 'hover:shadow-md'
       }`}
     >
-      <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${bgClass}`}>
-        <Icon size={iconSize} strokeWidth={1.8} />
-      </div>
-      <div className={`flex-1 min-w-0 overflow-hidden ${onRemove ? 'pr-8' : ''}`}>
-        <h3
-          className={`${isHome ? 'text-sm font-medium' : 'text-[13px] font-semibold'} text-ink-primary truncate`}
-          title={item.name}
-        >
-          {item.name}
-        </h3>
-        <p
-          className={`text-[11px] truncate mt-0.5 ${
-            hasProgress ? 'text-indigo-500 dark:text-indigo-400 font-medium' : 'text-ink-muted'
-          }`}
-        >
-          {progressText}
-        </p>
-      </div>
+      <button
+        type="button"
+        onClick={onClick}
+        title={tooltipText}
+        className={`flex items-center gap-3.5 flex-1 min-w-0 p-3.5 text-left cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-indigo-500 ${
+          onRemove ? 'pr-11' : ''
+        }`}
+      >
+        <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${bgClass}`}>
+          <Icon size={iconSize} strokeWidth={1.8} />
+        </div>
+        <div className="flex-1 min-w-0 overflow-hidden">
+          <h3
+            className={`${isHome ? 'text-sm font-medium' : 'text-[13px] font-semibold'} text-ink-primary truncate`}
+            title={item.name}
+          >
+            {item.name}
+          </h3>
+          <p
+            className={`text-[11px] truncate mt-0.5 ${
+              hasProgress ? 'text-indigo-500 dark:text-indigo-400 font-medium' : 'text-ink-muted'
+            }`}
+          >
+            {progressText}
+          </p>
+        </div>
+      </button>
       {onRemove && (
         <button
           type="button"
@@ -75,7 +82,8 @@ export default function RecentFileItem({ item, onClick, onRemove, styleVariant =
             e.stopPropagation();
             onRemove(e, item.path);
           }}
-          className="absolute right-3 opacity-0 group-hover:opacity-100 p-1.5 text-ink-muted hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-all z-10 cursor-pointer"
+          aria-label={t('home.recent.clear')}
+          className="absolute right-3 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1.5 text-ink-muted hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-all z-10 cursor-pointer"
           title={t('home.recent.clear')}
         >
           <X size={14} />

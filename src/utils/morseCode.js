@@ -47,6 +47,26 @@ export function getCharMorseCode(char, numberMode = 'long') {
 
 
 /**
+ * O(1) 早退检测文本中是否包含至少一个可编码的摩斯字符（避免为判空执行全量分词）
+ * @param {string} text
+ * @param {string} numberMode - 'long', 'short5', or 'short10'
+ * @returns {boolean}
+ */
+export function hasEncodableMorseToken(text, numberMode = 'long') {
+  if (!text) return false;
+  const modeDict = NUMBER_MODES[numberMode] || NUMBER_MODES.long;
+  for (let i = 0; i < text.length; i++) {
+    let char = text[i].toUpperCase();
+    if (char === '\u2018' || char === '\u2019') char = "'";
+    else if (char === '\u201C' || char === '\u201D') char = '"';
+    if (modeDict[char] || MORSE_DICT[char]) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Convert a string to a sequence of Morse code tokens.
  * @param {string} text - The input text to convert.
  * @param {string} numberMode - 'long', 'short5', or 'short10'.

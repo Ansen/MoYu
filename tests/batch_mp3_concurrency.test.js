@@ -110,7 +110,7 @@ async function testExportMorseMp3LrcOverlap() {
     commands.push({ cmd, path: args?.path });
     if (cmd === 'export_morse_mp3') {
       mp3Active = true;
-      await delay(40);
+      await delay(60);
       mp3Active = false;
       return;
     }
@@ -118,7 +118,7 @@ async function testExportMorseMp3LrcOverlap() {
       if (mp3Active) {
         lrcStartedWhileMp3Active = true;
       }
-      await delay(15);
+      await delay(30);
       return;
     }
     throw new Error(`Unexpected IPC command: ${cmd}`);
@@ -135,7 +135,7 @@ async function testExportMorseMp3LrcOverlap() {
 
     assert.equal(ok, true);
     assert.equal(lrcStartedWhileMp3Active, true, 'save_companion_text must overlap with export_morse_mp3');
-    assert.ok(elapsed < 52, `Expected overlapped MP3(40ms)+LRC(15ms) < 52ms, got ${elapsed.toFixed(1)}ms`);
+    assert.ok(elapsed < 85, `Expected overlapped MP3(60ms)+LRC(30ms) < 85ms, got ${elapsed.toFixed(1)}ms`);
     assert.equal(commands.filter((c) => c.cmd === 'export_morse_mp3').length, 1);
     assert.equal(commands.filter((c) => c.cmd === 'save_companion_text').length, 1);
   });

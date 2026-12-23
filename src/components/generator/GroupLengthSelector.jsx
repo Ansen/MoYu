@@ -64,8 +64,7 @@ export default function GroupLengthSelector({ config, onUpdate, bounds }) {
           ))}
 
           {/* 自定义字长（范围与父组件统一） */}
-          <div
-            onClick={() => onUpdate({ isCustomLength: true })}
+          <label
             className={`h-12 px-3 rounded-xl border flex items-center justify-between gap-1.5 transition-all cursor-pointer ${
               isCustomLength ? activePillCls : inactivePillCls
             }`}
@@ -80,7 +79,7 @@ export default function GroupLengthSelector({ config, onUpdate, bounds }) {
               onChange={(e) => onUpdate({ isCustomLength: true, customLengthInput: e.target.value })}
               className="w-16 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none text-center bg-surface-input border border-line-strong rounded px-1 py-0.5 text-[16px] font-mono text-ink-primary focus:outline-hidden"
             />
-          </div>
+          </label>
         </div>
       </div>
 
@@ -121,8 +120,7 @@ export default function GroupLengthSelector({ config, onUpdate, bounds }) {
               );
             })}
 
-            <div
-              onClick={() => { if (maxAllowedDigits >= 3) onUpdate({ isCustomMaxDigits: true }); }}
+            <label
               className={`h-12 px-3 rounded-xl border flex items-center justify-between gap-1.5 transition-all ${
                 maxAllowedDigits < 3
                   ? 'border-line-default bg-surface-subtle text-ink-muted cursor-not-allowed opacity-50'
@@ -142,7 +140,7 @@ export default function GroupLengthSelector({ config, onUpdate, bounds }) {
                 onChange={(e) => onUpdate({ isCustomMaxDigits: true, customMaxDigitsInput: e.target.value })}
                 className="w-16 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none text-center bg-surface-input border border-line-strong rounded px-1 py-0.5 text-[16px] font-mono text-ink-primary focus:outline-hidden disabled:opacity-50"
               />
-            </div>
+            </label>
           </div>
 
           <div className="space-y-2 pt-2 border-t border-line-subtle">

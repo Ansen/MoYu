@@ -109,21 +109,63 @@ function flattenEpubToc(tocItems = [], out = []) {
   return out;
 }
 
-function resolveChapterLabel(sectionHref, flatToc, idx) {
-  const secHref = normalizeEpubHref(sectionHref);
-  const secBase = secHref.split('/').pop();
-  const matchedNav = flatToc.find((t) => {
-    const tocHref = normalizeEpubHref(t.href);
-    if (!tocHref) return false;
-    return (
-      tocHref === secHref ||
-      secHref.endsWith(`/${tocHref}`) ||
-      tocHref.endsWith(`/${secHref}`) ||
-      tocHref.split('/').pop() === secBase
-    );
-  });
+export function buildTocLookupIndex(flatToc = []) {
+  const exactMap = new Map();
+  const suffixMap = new Map();
+  const baseMap = new Map();
 
-  return matchedNav && matchedNav.label ? matchedNav.label : `第 ${idx + 1} 章`;
+  for (let order = 0; order < flatToc.length; order++) {
+    const item = flatToc[order];
+    const tocHref = normalizeEpubHref(item?.href);
+    if (!tocHref) continue;
+    const entry = { label: item.label || '', order };
+
+    if (!exactMap.has(tocHref)) exactMap.set(tocHref, entry);
+
+    // 记录 tocHref 的每一段路径后缀，用于 O(1) 匹配 tocHref.endsWith('/' + secHref)
+    let slashIdx = tocHref.indexOf('/');
+    while (slashIdx !== -1) {
+      const suffix = tocHref.slice(slashIdx + 1);
+      if (suffix && !suffixMap.has(suffix)) suffixMap.set(suffix, entry);
+      slashIdx = tocHref.indexOf('/', slashIdx + 1);
+    }
+
+    const base = tocHref.split('/').pop();
+    if (base && !baseMap.has(base)) baseMap.set(base, entry);
+  }
+
+  return { exactMap, suffixMap, baseMap };
+}
+
+export function resolveChapterLabel(sectionHref, tocIndexOrFlatToc, idx) {
+  const index = Array.isArray(tocIndexOrFlatToc)
+    ? buildTocLookupIndex(tocIndexOrFlatToc)
+    : tocIndexOrFlatToc;
+  const secHref = normalizeEpubHref(sectionHref);
+  let best = null;
+  const consider = (candidate) => {
+    if (candidate && (!best || candidate.order < best.order)) {
+      best = candidate;
+    }
+  };
+
+  if (index && secHref) {
+    consider(index.exactMap.get(secHref));
+    consider(index.suffixMap.get(secHref));
+
+    // 检查 secHref 的路径后缀是否命中 exactMap，等价于 secHref.endsWith('/' + tocHref)
+    let slashIdx = secHref.indexOf('/');
+    while (slashIdx !== -1) {
+      const suffix = secHref.slice(slashIdx + 1);
+      if (suffix) consider(index.exactMap.get(suffix));
+      slashIdx = secHref.indexOf('/', slashIdx + 1);
+    }
+
+    const secBase = secHref.split('/').pop();
+    if (secBase) consider(index.baseMap.get(secBase));
+  }
+
+  return best && best.label ? best.label : `第 ${idx + 1} 章`;
 }
 
 /**
@@ -146,6 +188,7 @@ export async function getEpubChapterMeta(filePath) {
     const spine = await book.loaded.spine;
     const spineItems = spine?.items || [];
     const flatToc = flattenEpubToc(nav?.toc || []);
+    const tocIndex = buildTocLookupIndex(flatToc);
 
     const meta = [];
     for (let idx = 0; idx < spineItems.length; idx++) {
@@ -153,7 +196,7 @@ export async function getEpubChapterMeta(filePath) {
       if (!section) continue;
       meta.push({
         index: idx,
-        label: resolveChapterLabel(section.href, flatToc, idx)
+        label: resolveChapterLabel(section.href, tocIndex, idx)
       });
     }
     return meta;
@@ -210,6 +253,7 @@ export async function extractEpubChapters(
     const spine = await book.loaded.spine;
     const spineItems = spine?.items || [];
     const flatToc = flattenEpubToc(nav?.toc || []);
+    const tocIndex = buildTocLookupIndex(flatToc);
     const selectedSet = Array.isArray(selectedIndices) ? new Set(selectedIndices) : null;
 
     const tasks = [];
@@ -222,7 +266,7 @@ export async function extractEpubChapters(
       tasks.push({
         idx,
         section,
-        label: resolveChapterLabel(section.href, flatToc, idx)
+        label: resolveChapterLabel(section.href, tocIndex, idx)
       });
     }
 

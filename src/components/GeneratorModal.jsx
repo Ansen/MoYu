@@ -748,8 +748,7 @@ export default function GeneratorModal({ isOpen, onClose, onGenerate }) {
                   </button>
                 ))}
 
-                <div
-                  onClick={() => updateConfig({ isCustomCount: true })}
+                <label
                   className={`h-12 px-3 rounded-xl border flex items-center justify-between gap-1.5 transition-all cursor-pointer ${
                     config.isCustomCount ? activePillCls : inactivePillCls
                   }`}
@@ -764,7 +763,7 @@ export default function GeneratorModal({ isOpen, onClose, onGenerate }) {
                     onChange={(e) => updateConfig({ isCustomCount: true, customCountInput: e.target.value })}
                     className="w-16 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none text-center bg-surface-input border border-line-strong rounded px-1 py-0.5 text-[16px] font-mono text-ink-primary focus:outline-hidden"
                   />
-                </div>
+                </label>
               </div>
             </div>
 

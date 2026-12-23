@@ -51,10 +51,11 @@ export default function HomeView({ setView, recentFiles, openFileProgrammaticall
         {/* 功能入口卡片 */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {featureCards.map(({ id, icon: Icon, title, desc, iconWrapClass, actionClass, iconClass }) => (
-            <div
+            <button
               key={id}
+              type="button"
               onClick={() => setView(id)}
-              className="group relative bg-surface-card rounded-xl border border-line-default p-8 hover:shadow-xl hover:-translate-y-1 transition-all cursor-pointer overflow-hidden"
+              className="group relative bg-surface-card rounded-xl border border-line-default p-8 hover:shadow-xl hover:-translate-y-1 transition-all cursor-pointer overflow-hidden text-left focus-visible:outline-2 focus-visible:outline-indigo-500"
             >
               <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:opacity-10 transition-opacity pointer-events-none">
                 <Icon size={120} />
@@ -67,7 +68,7 @@ export default function HomeView({ setView, recentFiles, openFileProgrammaticall
               <div className={`flex items-center font-medium text-sm gap-1 group-hover:gap-2 transition-all ${actionClass}`}>
                 {t('home.card.launch')} <ArrowRight size={16} />
               </div>
-            </div>
+            </button>
           ))}
         </div>
 

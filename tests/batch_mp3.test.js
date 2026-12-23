@@ -10,6 +10,7 @@ import {
   allocateUniqueFilename
 } from '../src/utils/batchNaming.js';
 import { buildMorseExportPlan } from '../src/utils/morseExportPlan.js';
+import { hasEncodableMorseToken } from '../src/utils/morseCode.js';
 import { parseSelectionRange } from '../src/utils/rangeParser.js';
 
 export function testBatchMp3NamingAndPlan() {
@@ -125,6 +126,14 @@ export function testBatchMp3NamingAndPlan() {
 
   const badToken = parseSelectionRange('abc', 10);
   assert.ok(badToken.error);
+
+  // 6. O(1) early-exit Morse token presence check
+  assert.equal(hasEncodableMorseToken('CQ DE BA8BAK'), true);
+  assert.equal(hasEncodableMorseToken('纯中文封面页无电码字符'), false);
+  assert.equal(hasEncodableMorseToken('   \n\t  '), false);
+  assert.equal(hasEncodableMorseToken(''), false);
+  assert.equal(hasEncodableMorseToken('\u2018'), true); // curly apostrophe maps to '
+  assert.equal(hasEncodableMorseToken('中文 123', 'short5'), true);
 
   console.log('✓ All Batch MP3 naming, range, and export plan tests passed!\n');
 }

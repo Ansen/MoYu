@@ -10,6 +10,7 @@ export default function SettingsModal({ isOpen, onClose }) {
   const [morseFreq, setMorseFreq] = useState(MORSE_AUDIO_CONFIG.FREQUENCY.DEFAULT);
   const [startupBehavior, setStartupBehavior] = useState('restore');
   const [rememberWindowState, setRememberWindowState] = useState(true);
+  const [disableCharShortcuts, setDisableCharShortcuts] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const initialRememberWindowStateRef = useRef(true);
@@ -28,6 +29,7 @@ export default function SettingsModal({ isOpen, onClose }) {
     setMorseSpeed(savedSpeed ? clampWpm(savedSpeed) : MORSE_AUDIO_CONFIG.WPM.DEFAULT);
     setMorseFreq(savedFreq ? clampFreq(savedFreq) : MORSE_AUDIO_CONFIG.FREQUENCY.DEFAULT);
     if (savedStartup) setStartupBehavior(savedStartup);
+    setDisableCharShortcuts(localStorage.getItem('moyu_disable_char_shortcuts') === 'true');
 
     loadRememberWindowState().then((val) => {
       if (active) {
@@ -63,6 +65,7 @@ export default function SettingsModal({ isOpen, onClose }) {
     localStorage.setItem('pref_morse_speed', String(clampWpm(morseSpeed)));
     localStorage.setItem('pref_morse_freq', String(clampFreq(morseFreq)));
     localStorage.setItem('pref_startup', startupBehavior);
+    localStorage.setItem('moyu_disable_char_shortcuts', String(disableCharShortcuts));
 
     // 通知其他组件（如 Reader）设置已更改
     window.dispatchEvent(new Event('moyu_settings_changed'));
@@ -164,6 +167,24 @@ export default function SettingsModal({ isOpen, onClose }) {
           />
           <span className="font-mono text-right">{morseFreq}</span>
         </div>
+      </div>
+
+      <div className="h-px w-full bg-line-default" />
+
+      {/* 键盘快捷键设置 */}
+      <div className="space-y-3">
+        <label className="font-bold block text-ink-primary">{t('settings.shortcuts')}</label>
+        <label className="flex items-center gap-2.5 cursor-pointer group">
+          <input
+            type="checkbox"
+            checked={disableCharShortcuts}
+            onChange={(e) => setDisableCharShortcuts(e.target.checked)}
+            className="w-4 h-4 rounded accent-indigo-600 cursor-pointer shrink-0"
+          />
+          <span className="text-[12.5px] text-ink-secondary group-hover:text-ink-primary transition-colors">
+            {t('settings.shortcuts.disableChar')}
+          </span>
+        </label>
       </div>
     </Modal>
   );

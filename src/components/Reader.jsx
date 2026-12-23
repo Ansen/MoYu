@@ -107,14 +107,18 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
   const [morseFreq, setMorseFreq] = useState(() =>
     readNumericPref('pref_morse_freq', clampFreq, MORSE_AUDIO_CONFIG.FREQUENCY.DEFAULT)
   );
+  const [disableCharShortcuts, setDisableCharShortcuts] = useState(() =>
+    localStorage.getItem('moyu_disable_char_shortcuts') === 'true'
+  );
 
-  // 监听设置页保存事件，实时同步默认速度与频率
+  // 监听设置页保存事件，实时同步默认速度、频率与快捷键开关
   useEffect(() => {
     const handleSettingsChanged = () => {
       const nextSpeed = readNumericPref('pref_morse_speed', clampWpm, null);
       const nextFreq = readNumericPref('pref_morse_freq', clampFreq, null);
       if (nextSpeed !== null) setMorseSpeed(nextSpeed);
       if (nextFreq !== null) setMorseFreq(nextFreq);
+      setDisableCharShortcuts(localStorage.getItem('moyu_disable_char_shortcuts') === 'true');
     };
     window.addEventListener('moyu_settings_changed', handleSettingsChanged);
     return () => window.removeEventListener('moyu_settings_changed', handleSettingsChanged);
@@ -395,7 +399,7 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
 
       if (isInteractiveTarget(e.target)) return;
 
-      if (e.key === 'h' || e.key === 'H') {
+      if (!disableCharShortcuts && (e.key === 'h' || e.key === 'H')) {
         e.preventDefault();
         handleToggleTextHidden();
         return;
@@ -414,7 +418,7 @@ export default function Reader({ bookData, onClose, jumpToSibling, jumpToChapter
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isTraining, togglePlay, handlePrev, handleNext, handleToggleTextHidden]);
+  }, [isTraining, disableCharShortcuts, togglePlay, handlePrev, handleNext, handleToggleTextHidden]);
 
   const hasMultiPage = (bookData.type === 'epub' && bookData.toc && bookData.toc.length > 1) ||
     (bookData.siblings && bookData.siblings.length > 1);

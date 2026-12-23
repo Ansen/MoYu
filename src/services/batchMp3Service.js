@@ -1,6 +1,6 @@
 import { readDir, readTextFile } from '@tauri-apps/plugin-fs';
 import { extractEpubChapters } from '../utils/epubHelper.js';
-import { textToMorseTokens } from '../utils/morseCode.js';
+import { hasEncodableMorseToken } from '../utils/morseCode.js';
 import { runConcurrent } from '../utils/runtime.js';
 import { exportMorseAudio, exportMorseMp3File } from './audioExportService.js';
 import {
@@ -220,10 +220,11 @@ export async function runBatchMp3Export({
     const source = sources[fileIdx];
 
     if (source.ext === 'txt') {
-      // 收集连续的 TXT 源文件并作为一个批次进行预读、命名分配与有界并发导出
+      // 按有界窗口收集连续 TXT，限制内存峰值同时保持并发吞吐与确定性命名顺序
+      const txtWindowSize = Math.max(16, maxConcurrency * 4);
       const runStartIdx = fileIdx;
       const txtRun = [];
-      while (fileIdx < totalFiles && sources[fileIdx].ext === 'txt') {
+      while (fileIdx < totalFiles && sources[fileIdx].ext === 'txt' && txtRun.length < txtWindowSize) {
         txtRun.push({ source: sources[fileIdx], fileIdx });
         fileIdx += 1;
       }
@@ -249,6 +250,7 @@ export async function runBatchMp3Export({
 
       for (let i = 0; i < txtRun.length; i++) {
         const readOutcome = readResults[i];
+        readResults[i] = null;
         if (!readOutcome) continue;
 
         const { source: txtSource, fileIdx: origFileIdx } = txtRun[i];
@@ -273,8 +275,7 @@ export async function runBatchMp3Export({
         }
 
         const text = readOutcome.text;
-        const tokens = textToMorseTokens(text, numberMode);
-        if (!text.trim() || tokens.length === 0) {
+        if (!text.trim() || !hasEncodableMorseToken(text, numberMode)) {
           slots[i] = {
             kind: 'skipped',
             entry: {
@@ -350,6 +351,7 @@ export async function runBatchMp3Export({
               };
               failedCount += 1;
             } finally {
+              job.text = '';
               completedInRun += 1;
               const donePercent = Math.min(
                 99,
@@ -428,8 +430,7 @@ export async function runBatchMp3Export({
           chapterName: chapter.label
         });
 
-        const tokens = textToMorseTokens(chapter.text || '', numberMode);
-        if (!chapter.text?.trim() || tokens.length === 0) {
+        if (!chapter.text?.trim() || !hasEncodableMorseToken(chapter.text || '', numberMode)) {
           slots[chIdx] = {
             kind: 'skipped',
             entry: {

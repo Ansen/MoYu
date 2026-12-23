@@ -33,11 +33,11 @@ export default function NumberStepper({
   const current = Math.round(Number(value) || 0);
   const clamp = (n) => Math.max(min, Math.min(max, n));
   const commit = (n) => onChange(clamp(n));
-  const buttonCls = 'w-5.5 h-full flex items-center justify-center text-ink-secondary hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-surface-hover transition-colors cursor-pointer select-none active:bg-surface-active disabled:opacity-50 disabled:cursor-not-allowed';
+  const buttonCls = 'w-6 h-full flex items-center justify-center text-ink-secondary hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-surface-hover transition-colors cursor-pointer select-none active:bg-surface-active disabled:opacity-50 disabled:cursor-not-allowed';
 
   return (
     <div className={`flex items-center bg-surface-elevated border border-line-strong rounded-lg overflow-hidden shadow-2xs ${className}`}>
-      <button type="button" disabled={disabled} onClick={() => commit(current - step)} className={buttonCls} title={decTitle}>
+      <button type="button" disabled={disabled} onClick={() => commit(current - step)} className={buttonCls} title={decTitle} aria-label={decTitle || 'Decrease'}>
         <Minus size={12} className="stroke-[2.5]" />
       </button>
       <input
@@ -61,7 +61,7 @@ export default function NumberStepper({
         }}
         className={`${inputClassName} text-[13.5px] font-bold font-mono tabular-nums text-center bg-transparent focus:outline-hidden text-ink-primary [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none p-0 select-none disabled:opacity-50`}
       />
-      <button type="button" disabled={disabled} onClick={() => commit(current + step)} className={buttonCls} title={incTitle}>
+      <button type="button" disabled={disabled} onClick={() => commit(current + step)} className={buttonCls} title={incTitle} aria-label={incTitle || 'Increase'}>
         <Plus size={12} className="stroke-[2.5]" />
       </button>
     </div>

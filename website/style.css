@@ -1169,6 +1169,10 @@ body::before {
 /* ==========================================================================
    Responsive
    ========================================================================== */
+.mobile-nav-toggle {
+  display: none;
+}
+
 @media (max-width: 860px) {
   .hero-title {
     font-size: 2.3rem;
@@ -1200,17 +1204,13 @@ body::before {
   }
 }
 
-.mobile-nav-toggle {
-  display: none;
-}
-
 .mobile-nav-panel {
   display: none;
   flex-direction: column;
   gap: 0.25rem;
   padding: 0.75rem 1.25rem 1rem;
   border-top: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.2));
-  background: var(--bg-header, var(--bg-primary));
+  background: var(--bg-surface);
 }
 
 .mobile-nav-panel.open {
@@ -1228,7 +1228,7 @@ body::before {
 
 .mobile-nav-link:hover,
 .mobile-nav-link:focus-visible {
-  background: var(--bg-secondary, rgba(148, 163, 184, 0.12));
-  outline: 2px solid var(--accent-primary, #6366f1);
+  background: var(--bg-surface-elevated);
+  outline: 2px solid var(--brand-primary);
   outline-offset: -2px;
 }

@@ -114,6 +114,7 @@ function isInteractiveTarget(target) {
  */
 export function useKeyInput({
   enabled = true,
+  device = 'keyboard', // 'keyboard' | 'ch552g'
   keyType = 'straight', // 'straight' | 'paddle'
   paddleReverse = false, // false: P14=Dah, P15=Dit; true: P14=Dit, P15=Dah
   wpm = 20,
@@ -407,19 +408,35 @@ export function useKeyInput({
     notifyKeyState(false);
   }, [keyType, clearKeyerState, setTone, notifyKeyState]);
 
-  // 键盘监听：手键 Space；自动键 Space/Z/Left 发点，X/Right/BracketRight 发划
+  // 键盘监听：手键 Space；自动键 Space/Z/Left 发点，X/Right/BracketRight 发划（CH552G 硬件模式下关闭键盘监听）
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || device === 'ch552g') return;
+
+    const isCharShortcutsDisabled = () => {
+      try {
+        return localStorage.getItem('moyu_disable_char_shortcuts') === 'true';
+      } catch {
+        return false;
+      }
+    };
 
     const onKeyDown = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (isInteractiveTarget(e.target)) return;
 
       if (keyTypeRef.current === 'paddle') {
-        if (e.code === 'BracketLeft' || e.code === 'KeyZ' || e.code === 'ArrowLeft' || e.code === 'Space') {
+        const allowCharKeys = !isCharShortcutsDisabled();
+        if (
+          e.code === 'ArrowLeft' ||
+          e.code === 'Space' ||
+          (allowCharKeys && (e.code === 'BracketLeft' || e.code === 'KeyZ'))
+        ) {
           e.preventDefault();
           if (!e.repeat) setPaddleState('dit', true);
-        } else if (e.code === 'BracketRight' || e.code === 'KeyX' || e.code === 'ArrowRight') {
+        } else if (
+          e.code === 'ArrowRight' ||
+          (allowCharKeys && (e.code === 'BracketRight' || e.code === 'KeyX'))
+        ) {
           e.preventDefault();
           if (!e.repeat) setPaddleState('dah', true);
         }
@@ -433,10 +450,18 @@ export function useKeyInput({
       if (isInteractiveTarget(e.target)) return;
 
       if (keyTypeRef.current === 'paddle') {
-        if (e.code === 'BracketLeft' || e.code === 'KeyZ' || e.code === 'ArrowLeft' || e.code === 'Space') {
+        const allowCharKeys = !isCharShortcutsDisabled();
+        if (
+          e.code === 'ArrowLeft' ||
+          e.code === 'Space' ||
+          (allowCharKeys && (e.code === 'BracketLeft' || e.code === 'KeyZ'))
+        ) {
           e.preventDefault();
           setPaddleState('dit', false);
-        } else if (e.code === 'BracketRight' || e.code === 'KeyX' || e.code === 'ArrowRight') {
+        } else if (
+          e.code === 'ArrowRight' ||
+          (allowCharKeys && (e.code === 'BracketRight' || e.code === 'KeyX'))
+        ) {
           e.preventDefault();
           setPaddleState('dah', false);
         }
@@ -454,7 +479,7 @@ export function useKeyInput({
       setTone(false);
       isKeyDownRef.current = false;
     };
-  }, [enabled, handleDown, handleUp, setPaddleState, setTone]);
+  }, [enabled, device, handleDown, handleUp, setPaddleState, setTone]);
 
   // Tauri 原生串口事件监听与断开保护
   useEffect(() => {
